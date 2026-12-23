@@ -322,7 +322,7 @@ function buildLevelLayout(index: number): LevelConfig {
       id: `l${id}_santa`,
       kind: 'santa',
       name: 'Santa Claus',
-      x: 285,
+      x: 305,
       y: groundY,
       greeting:
         id === 15
@@ -410,9 +410,9 @@ function buildLevelLayout(index: number): LevelConfig {
     return items;
   });
 
-  // Two friendly ground-lane gifts along open snowy plaza stretches (clear of cottage doorways!)
-  const g1X = archetype === 2 ? 500 : archetype === 3 ? 445 : 640;
-  const g2X = archetype === 2 ? 1515 : 1650;
+  // Two friendly ground-lane gifts along open snowy plaza stretches (clear of stalls & cottage doors!)
+  const g1X = archetype === 0 ? 760 : archetype === 2 ? 500 : archetype === 3 ? 445 : 735;
+  const g2X = archetype === 2 ? 1515 : archetype === 4 ? 1660 : 1605;
   collectibles.push(
     { id: `l${id}_g1`, kind: 'gift', x: g1X, y: groundY - 40, points: 100 },
     { id: `l${id}_g2`, kind: 'candy_cane', x: g2X, y: groundY - 40, points: 90 }

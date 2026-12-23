@@ -11,9 +11,27 @@ interface MobileControlsProps {
 export const MobileControls: React.FC<MobileControlsProps> = ({ visible, canInteract }) => {
   if (!visible) return null;
 
-  const stop = (e: React.PointerEvent) => {
+  const capture = (e: React.PointerEvent<HTMLButtonElement>) => {
     e.preventDefault();
     e.stopPropagation();
+    try {
+      e.currentTarget.setPointerCapture(e.pointerId);
+    } catch {
+      // Ignore if synthetic pointer cannot be captured
+    }
+    e.currentTarget.blur();
+  };
+
+  const release = (e: React.PointerEvent<HTMLButtonElement>) => {
+    e.preventDefault();
+    e.stopPropagation();
+    try {
+      if (e.currentTarget.hasPointerCapture(e.pointerId)) {
+        e.currentTarget.releasePointerCapture(e.pointerId);
+      }
+    } catch {
+      // Ignore
+    }
   };
 
   return (
@@ -27,17 +45,20 @@ export const MobileControls: React.FC<MobileControlsProps> = ({ visible, canInte
           type="button"
           aria-label="Move left"
           onPointerDown={(e) => {
-            stop(e);
+            capture(e);
             audioEngine.unlock();
             gameBridge.setLeft(true);
           }}
           onPointerUp={(e) => {
-            stop(e);
+            release(e);
             gameBridge.setLeft(false);
           }}
-          onPointerLeave={() => gameBridge.setLeft(false)}
-          onPointerCancel={() => gameBridge.setLeft(false)}
-          className="touch-control-btn flex h-14 w-14 items-center justify-center rounded-full border border-white/25 bg-[#091B18]/75 text-[#FAF6EE] backdrop-blur-sm active:scale-95 active:bg-[#17493D]"
+          onPointerCancel={(e) => {
+            release(e);
+            gameBridge.setLeft(false);
+          }}
+          onLostPointerCapture={() => gameBridge.setLeft(false)}
+          className="touch-control-btn cursor-pointer flex h-14 w-14 items-center justify-center rounded-full border border-white/25 bg-[#091B18]/78 text-[#FAF6EE] backdrop-blur-sm active:scale-95 active:bg-[#17493D]"
         >
           <ArrowLeft className="h-6 w-6" />
         </button>
@@ -46,17 +67,20 @@ export const MobileControls: React.FC<MobileControlsProps> = ({ visible, canInte
           type="button"
           aria-label="Move right"
           onPointerDown={(e) => {
-            stop(e);
+            capture(e);
             audioEngine.unlock();
             gameBridge.setRight(true);
           }}
           onPointerUp={(e) => {
-            stop(e);
+            release(e);
             gameBridge.setRight(false);
           }}
-          onPointerLeave={() => gameBridge.setRight(false)}
-          onPointerCancel={() => gameBridge.setRight(false)}
-          className="touch-control-btn flex h-14 w-14 items-center justify-center rounded-full border border-white/25 bg-[#091B18]/75 text-[#FAF6EE] backdrop-blur-sm active:scale-95 active:bg-[#17493D]"
+          onPointerCancel={(e) => {
+            release(e);
+            gameBridge.setRight(false);
+          }}
+          onLostPointerCapture={() => gameBridge.setRight(false)}
+          className="touch-control-btn cursor-pointer flex h-14 w-14 items-center justify-center rounded-full border border-white/25 bg-[#091B18]/78 text-[#FAF6EE] backdrop-blur-sm active:scale-95 active:bg-[#17493D]"
         >
           <ArrowRight className="h-6 w-6" />
         </button>
@@ -68,14 +92,19 @@ export const MobileControls: React.FC<MobileControlsProps> = ({ visible, canInte
           type="button"
           aria-label="Interact"
           onPointerDown={(e) => {
-            stop(e);
+            capture(e);
             audioEngine.unlock();
             gameBridge.triggerInteract();
           }}
-          className={`touch-control-btn flex h-14 w-14 items-center justify-center rounded-full border backdrop-blur-sm active:scale-95 ${
+          onClick={(e) => {
+            e.currentTarget.blur();
+            audioEngine.unlock();
+            gameBridge.triggerInteract();
+          }}
+          className={`touch-control-btn cursor-pointer flex h-14 w-14 items-center justify-center rounded-full border backdrop-blur-sm active:scale-95 ${
             canInteract
               ? 'border-[#E6BF6A] bg-[#D4A853] text-[#091B18]'
-              : 'border-white/20 bg-[#091B18]/65 text-[#FAF6EE]/70'
+              : 'border-white/20 bg-[#091B18]/68 text-[#FAF6EE]/75'
           }`}
         >
           <Hand className="h-6 w-6" />
@@ -85,17 +114,20 @@ export const MobileControls: React.FC<MobileControlsProps> = ({ visible, canInte
           type="button"
           aria-label="Jump (tap twice for double jump)"
           onPointerDown={(e) => {
-            stop(e);
+            capture(e);
             audioEngine.unlock();
             gameBridge.setJump(true);
           }}
           onPointerUp={(e) => {
-            stop(e);
+            release(e);
             gameBridge.setJump(false);
           }}
-          onPointerLeave={() => gameBridge.setJump(false)}
-          onPointerCancel={() => gameBridge.setJump(false)}
-          className="touch-control-btn flex h-16 w-16 flex-col items-center justify-center rounded-full border border-[#F6D483]/60 bg-[#B91C1C]/90 text-[#FAF6EE] backdrop-blur-sm active:scale-95 active:bg-[#991B1B]"
+          onPointerCancel={(e) => {
+            release(e);
+            gameBridge.setJump(false);
+          }}
+          onLostPointerCapture={() => gameBridge.setJump(false)}
+          className="touch-control-btn cursor-pointer flex h-16 w-16 flex-col items-center justify-center rounded-full border border-[#F6D483]/60 bg-[#B91C1C]/90 text-[#FAF6EE] backdrop-blur-sm active:scale-95 active:bg-[#991B1B]"
         >
           <ArrowUp className="h-6 w-6" />
           <span className="font-mono-num text-[9px] font-bold leading-none text-[#F6D483]">×2</span>

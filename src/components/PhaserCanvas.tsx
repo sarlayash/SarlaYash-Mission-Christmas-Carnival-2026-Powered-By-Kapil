@@ -59,7 +59,8 @@ export const PhaserCanvas: React.FC<PhaserCanvasProps> = ({ levelId }) => {
   return (
     <div
       ref={containerRef}
-      className="fixed inset-0 h-full w-full overflow-hidden bg-[#071614]"
+      tabIndex={-1}
+      className="fixed inset-0 z-0 h-full w-full overflow-hidden bg-[#071614] outline-none"
       aria-label="SarlaYash Christmas Village Carnival Game Canvas"
     />
   );

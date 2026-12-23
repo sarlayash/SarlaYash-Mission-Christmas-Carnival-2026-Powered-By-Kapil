@@ -1,7 +1,7 @@
 import { doc, getDoc, setDoc } from 'firebase/firestore';
 import { SaveState } from '../types/game';
 import { computeEarnedBadgeIds, generateCertificateCode, normalizePlayerName } from '../data/badges';
-import { db } from '../lib/firebase';
+import { auth, db } from '../lib/firebase';
 
 const BASE_STORAGE_KEY = 'sarlayash_carnival_2026_v1';
 
@@ -26,9 +26,8 @@ export function getAvailableWheelSpins(save: SaveState): number {
 export function createDefaultSaveState(uid?: string, email?: string, displayName?: string): SaveState {
   const isTouch =
     typeof window !== 'undefined' &&
-    (window.matchMedia?.('(pointer: coarse)').matches ||
-      'ontouchstart' in window ||
-      navigator.maxTouchPoints > 0);
+    Boolean(window.matchMedia?.('(pointer: coarse)').matches) &&
+    !window.matchMedia?.('(hover: hover) and (pointer: fine)').matches;
   return {
     version: 1,
     playerName: normalizePlayerName(displayName ?? 'Carnival Explorer'),
@@ -109,6 +108,9 @@ export async function loadCloudSave(
   displayName?: string
 ): Promise<SaveState> {
   const local = loadSaveState(uid, email, displayName);
+  if (!auth.currentUser || auth.currentUser.uid !== uid) {
+    return local;
+  }
   try {
     const snap = await getDoc(doc(db, 'players', uid));
     if (!snap.exists()) {
@@ -131,6 +133,9 @@ export async function loadCloudSave(
 }
 
 export async function syncCloudSave(uid: string, state: SaveState): Promise<void> {
+  if (!auth.currentUser || auth.currentUser.uid !== uid) {
+    return;
+  }
   try {
     await setDoc(
       doc(db, 'players', uid),

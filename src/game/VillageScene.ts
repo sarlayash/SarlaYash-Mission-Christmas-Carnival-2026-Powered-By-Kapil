@@ -89,6 +89,14 @@ export class VillageScene extends Phaser.Scene {
   private cheerTimer = 0;
   private sleighFlyActive = false;
 
+  // Native window keyboard fallback so movement & jumps ALWAYS work after OAuth popups,
+  // React button focus, or Phaser scene restarts.
+  private nativeHeld = new Set<string>();
+  private nativeJustPressed = new Set<string>();
+  private onNativeKeyDown?: (e: KeyboardEvent) => void;
+  private onNativeKeyUp?: (e: KeyboardEvent) => void;
+  private onWindowBlur?: () => void;
+
   private readonly groundY = 590;
   private readonly worldH = 720;
 
@@ -110,6 +118,7 @@ export class VillageScene extends Phaser.Scene {
     this.createPlayerAnims();
 
     if (this.input.keyboard) {
+      this.input.keyboard.enabled = true;
       this.input.keyboard.disableGlobalCapture();
       this.cursors = this.input.keyboard.createCursorKeys();
       this.keyA = this.input.keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.A);
@@ -121,8 +130,67 @@ export class VillageScene extends Phaser.Scene {
       this.keySpace = this.input.keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.SPACE);
     }
 
+    // Native window keyboard listeners ensure arrow/WASD/Space/E always work reliably
+    // across desktop, touchscreen laptops, Google Sign-In popup return, and scene restarts.
+    this.nativeHeld.clear();
+    this.nativeJustPressed.clear();
+    this.onNativeKeyDown = (e: KeyboardEvent) => {
+      if (gameBridge.paused) return;
+      const target = e.target as HTMLElement | null;
+      const tag = target?.tagName;
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || target?.isContentEditable) {
+        return;
+      }
+      const code = e.code;
+      if (
+        code === 'ArrowLeft' ||
+        code === 'ArrowRight' ||
+        code === 'ArrowUp' ||
+        code === 'ArrowDown' ||
+        code === 'Space' ||
+        code === 'KeyA' ||
+        code === 'KeyD' ||
+        code === 'KeyW' ||
+        code === 'KeyS' ||
+        code === 'KeyE' ||
+        code === 'Enter'
+      ) {
+        if (
+          code === 'ArrowLeft' ||
+          code === 'ArrowRight' ||
+          code === 'ArrowUp' ||
+          code === 'ArrowDown' ||
+          code === 'Space'
+        ) {
+          e.preventDefault();
+        }
+        // If focus lingered on a HUD button, release it so Space/Enter act on the game
+        if (document.activeElement instanceof HTMLButtonElement) {
+          document.activeElement.blur();
+        }
+        if (!this.nativeHeld.has(code)) {
+          this.nativeJustPressed.add(code);
+        }
+        this.nativeHeld.add(code);
+        audioEngine.unlock();
+      }
+    };
+    this.onNativeKeyUp = (e: KeyboardEvent) => {
+      this.nativeHeld.delete(e.code);
+    };
+    this.onWindowBlur = () => {
+      this.nativeHeld.clear();
+      this.nativeJustPressed.clear();
+      gameBridge.resetInput();
+    };
+    window.addEventListener('keydown', this.onNativeKeyDown, { passive: false });
+    window.addEventListener('keyup', this.onNativeKeyUp);
+    window.addEventListener('blur', this.onWindowBlur);
+
     gameBridge.registerSceneHooks({
       loadLevel: (levelId: number) => {
+        this.nativeHeld.clear();
+        this.nativeJustPressed.clear();
         this.scene.restart({ levelId });
       },
       markDsaSolved: () => {
@@ -153,6 +221,11 @@ export class VillageScene extends Phaser.Scene {
 
     this.events.once('shutdown', () => {
       this.scale.off('resize', handleResize);
+      if (this.onNativeKeyDown) window.removeEventListener('keydown', this.onNativeKeyDown);
+      if (this.onNativeKeyUp) window.removeEventListener('keyup', this.onNativeKeyUp);
+      if (this.onWindowBlur) window.removeEventListener('blur', this.onWindowBlur);
+      this.nativeHeld.clear();
+      this.nativeJustPressed.clear();
       this.movingPlatforms = [];
       this.collectibles = [];
       this.npcEntities = [];
@@ -300,14 +373,10 @@ export class VillageScene extends Phaser.Scene {
     // Subtle twilight vignette overlay for crisp figure-ground readability
     this.scrimGfx = this.add.graphics().setScrollFactor(0).setDepth(-7);
 
-    // Glowing storybook moon in upper sky
-    const moonHalo = this.add.circle(0, 0, 62, 0xf6d483, 0.11);
-    const moonHalo2 = this.add.circle(0, 0, 40, 0xfaf6ee, 0.16);
-    const moonDisk = this.add.circle(0, 0, 24, 0xfaf6ee, 0.94);
-    const moonCut = this.add
-      .circle(8, -6, 21, Phaser.Display.Color.HexStringToColor(level.skyTop).color, 0.92);
+    // Luminous transparent crescent moon (zero opaque cutout disc over the steeple)
+    const moonSprite = this.add.image(0, 0, 'moon_crescent').setScale(1.06);
     this.moonContainer = this.add
-      .container(1040, 118, [moonHalo, moonHalo2, moonDisk, moonCut])
+      .container(1040, 112, [moonSprite])
       .setScrollFactor(0.03, 0)
       .setDepth(-6);
 
@@ -773,7 +842,25 @@ export class VillageScene extends Phaser.Scene {
   }
 
   public update(time: number, deltaMs: number): void {
+    if (!this.player || !this.player.body || !this.level) return;
     const dt = Math.min(0.05, deltaMs / 1000);
+
+    if (gameBridge.paused) {
+      this.nativeHeld.clear();
+      this.nativeJustPressed.clear();
+      if (this.input.keyboard && this.input.keyboard.enabled) {
+        this.input.keyboard.enabled = false;
+      }
+      return;
+    }
+    if (this.input.keyboard && !this.input.keyboard.enabled) {
+      const tag = document.activeElement?.tagName;
+      if (tag !== 'INPUT' && tag !== 'TEXTAREA' && tag !== 'SELECT') {
+        this.input.keyboard.enabled = true;
+        this.input.keyboard.resetKeys();
+      }
+    }
+
     this.drawAurora(time);
 
     for (let i = 0; i < this.garlandBulbs.length; i++) {
@@ -804,19 +891,6 @@ export class VillageScene extends Phaser.Scene {
           ease: 'Sine.easeOut',
           onComplete: () => puff.destroy(),
         });
-      }
-    }
-
-    if (gameBridge.paused) {
-      if (this.input.keyboard && this.input.keyboard.enabled) {
-        this.input.keyboard.enabled = false;
-      }
-      return;
-    }
-    if (this.input.keyboard && !this.input.keyboard.enabled) {
-      const tag = document.activeElement?.tagName;
-      if (tag !== 'INPUT' && tag !== 'TEXTAREA' && tag !== 'SELECT') {
-        this.input.keyboard.enabled = true;
       }
     }
 
@@ -923,6 +997,7 @@ export class VillageScene extends Phaser.Scene {
 
     this.updatePlayerMovement(dt);
     this.handleNearbyInteraction();
+    this.nativeJustPressed.clear();
 
     this.hudEmitTimer += dt;
     if (this.hudEmitTimer >= 0.09) {
@@ -990,11 +1065,23 @@ export class VillageScene extends Phaser.Scene {
     this.playerGlow.setAlpha(Phaser.Math.Clamp(0.32 - heightAboveGround * 0.0009, 0.06, 0.32));
     this.playerGlow.setScale(Phaser.Math.Clamp(1 - heightAboveGround * 0.0018, 0.55, 1));
 
-    const kbLeft = Boolean(this.cursors?.left.isDown || this.keyA?.isDown);
-    const kbRight = Boolean(this.cursors?.right.isDown || this.keyD?.isDown);
+    const kbLeft = Boolean(
+      this.cursors?.left.isDown ||
+      this.keyA?.isDown ||
+      this.nativeHeld.has('ArrowLeft') ||
+      this.nativeHeld.has('KeyA')
+    );
+    const kbRight = Boolean(
+      this.cursors?.right.isDown ||
+      this.keyD?.isDown ||
+      this.nativeHeld.has('ArrowRight') ||
+      this.nativeHeld.has('KeyD')
+    );
     const kbDownJust = Boolean(
       (this.cursors && Phaser.Input.Keyboard.JustDown(this.cursors.down)) ||
-      (this.keyS && Phaser.Input.Keyboard.JustDown(this.keyS))
+      (this.keyS && Phaser.Input.Keyboard.JustDown(this.keyS)) ||
+      this.nativeJustPressed.has('ArrowDown') ||
+      this.nativeJustPressed.has('KeyS')
     );
     const moveLeft = Boolean(kbLeft || gameBridge.input.left);
     const moveRight = Boolean(kbRight || gameBridge.input.right);
@@ -1008,10 +1095,18 @@ export class VillageScene extends Phaser.Scene {
     const kbJumpJust = Boolean(
       (this.cursors && Phaser.Input.Keyboard.JustDown(this.cursors.up)) ||
       (this.keyW && Phaser.Input.Keyboard.JustDown(this.keyW)) ||
-      (this.keySpace && Phaser.Input.Keyboard.JustDown(this.keySpace))
+      (this.keySpace && Phaser.Input.Keyboard.JustDown(this.keySpace)) ||
+      this.nativeJustPressed.has('ArrowUp') ||
+      this.nativeJustPressed.has('KeyW') ||
+      this.nativeJustPressed.has('Space')
     );
     const kbJumpHeld = Boolean(
-      this.cursors?.up.isDown || this.keyW?.isDown || this.keySpace?.isDown
+      this.cursors?.up.isDown ||
+      this.keyW?.isDown ||
+      this.keySpace?.isDown ||
+      this.nativeHeld.has('ArrowUp') ||
+      this.nativeHeld.has('KeyW') ||
+      this.nativeHeld.has('Space')
     );
 
     if (kbJumpJust || gameBridge.input.jumpPressed) {
@@ -1105,10 +1200,11 @@ export class VillageScene extends Phaser.Scene {
     }
 
     let closest: NpcEntity | null = null;
-    let closestDist = 100;
+    let closestDist = 115;
     for (const npc of this.npcEntities) {
       const dist = Math.abs(this.player.x - npc.sprite.x);
-      if (dist < closestDist) {
+      const maxDist = npc.def.isStation ? 115 : 80;
+      if (dist < maxDist && dist < closestDist) {
         closestDist = dist;
         closest = npc;
       }
@@ -1153,6 +1249,8 @@ export class VillageScene extends Phaser.Scene {
     const interactJust = Boolean(
       (this.keyE && Phaser.Input.Keyboard.JustDown(this.keyE)) ||
       (this.keyEnter && Phaser.Input.Keyboard.JustDown(this.keyEnter)) ||
+      this.nativeJustPressed.has('KeyE') ||
+      this.nativeJustPressed.has('Enter') ||
       gameBridge.input.interactPressed
     );
     if (!interactJust) return;

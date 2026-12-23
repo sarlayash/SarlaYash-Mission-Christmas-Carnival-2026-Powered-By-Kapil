@@ -55,7 +55,6 @@ class GameBridge {
 
   public loadLevel(levelId: number): void {
     this.currentLevelId = levelId;
-    this.paused = false;
     this.resetInput();
     this.launchLevelFn?.(levelId);
   }

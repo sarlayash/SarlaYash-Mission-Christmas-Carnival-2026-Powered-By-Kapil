@@ -1164,4 +1164,28 @@ function generateTileTextures(scene: Phaser.Scene): void {
     ctx.fill();
     registerCanvas(scene, 'plat_snow', c);
   }
+  // Luminous transparent crescent moon (zero opaque cutout disc)
+  {
+    const [c, ctx] = makeCanvas(128, 128);
+    const glow = ctx.createRadialGradient(64, 64, 14, 64, 64, 62);
+    glow.addColorStop(0, 'rgba(250, 246, 238, 0.34)');
+    glow.addColorStop(0.45, 'rgba(246, 212, 131, 0.14)');
+    glow.addColorStop(1, 'rgba(246, 212, 131, 0)');
+    ctx.fillStyle = glow;
+    ctx.fillRect(0, 0, 128, 128);
+
+    const [mc, mctx] = makeCanvas(128, 128);
+    mctx.fillStyle = '#FAF6EE';
+    mctx.beginPath();
+    mctx.arc(64, 64, 24, 0, Math.PI * 2);
+    mctx.fill();
+    mctx.globalCompositeOperation = 'destination-out';
+    mctx.beginPath();
+    mctx.arc(73, 56, 21, 0, Math.PI * 2);
+    mctx.fill();
+    mctx.globalCompositeOperation = 'source-over';
+
+    ctx.drawImage(mc, 0, 0);
+    registerCanvas(scene, 'moon_crescent', c);
+  }
 }

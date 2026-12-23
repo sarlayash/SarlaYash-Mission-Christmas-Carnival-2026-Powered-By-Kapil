@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowLeft,
   ArrowRight,
@@ -106,6 +106,13 @@ export default function App() {
     stars: number;
   }>({ score: 0, gifts: 0, stars: 3 });
 
+  const hudRef = useRef<HudSnapshot>(INITIAL_HUD);
+  const activeLevelIdRef = useRef<number>(1);
+  const userRef = useRef(user);
+  hudRef.current = hud;
+  activeLevelIdRef.current = activeLevelId;
+  userRef.current = user;
+
   // Load verified Google player's local + Firestore cloud save whenever auth user changes
   useEffect(() => {
     let active = true;
@@ -191,6 +198,8 @@ export default function App() {
     gameBridge.paused = !isPlaying;
     if (!isPlaying) {
       gameBridge.resetInput();
+    } else if (document.activeElement instanceof HTMLButtonElement) {
+      document.activeElement.blur();
     }
   }, [user, screen, showLevelSelect, showAwards, showQuiz, showWheel, introModal, showQrModal]);
 
@@ -203,16 +212,17 @@ export default function App() {
   const finalizeLevel = useCallback(
     (levelId: number, dsaBonus = 0, openQuizAfter = true) => {
       const level = getLevelById(levelId);
-      const totalLevelScore = hud.score + dsaBonus;
+      const currentHud = hudRef.current;
+      const totalLevelScore = currentHud.score + dsaBonus;
       const stars =
-        hud.giftsCollected >= level.requiredGifts + 2
+        currentHud.giftsCollected >= level.requiredGifts + 2
           ? 3
-          : hud.giftsCollected >= level.requiredGifts
+          : currentHud.giftsCollected >= level.requiredGifts
             ? 2
             : 1;
       setLastClearSummary({
         score: totalLevelScore,
-        gifts: hud.giftsCollected,
+        gifts: currentHud.giftsCollected,
         stars,
       });
       setSave((prev) =>
@@ -220,9 +230,9 @@ export default function App() {
           prev,
           levelId,
           totalLevelScore,
-          hud.giftsCollected,
-          hud.greetingsCount,
-          hud.elapsedSec,
+          currentHud.giftsCollected,
+          currentHud.greetingsCount,
+          currentHud.elapsedSec,
           stars
         )
       );
@@ -234,26 +244,50 @@ export default function App() {
         setScreen(level.isFinale ? 'VICTORY_FINALE' : 'LEVEL_COMPLETE');
       }
     },
-    [hud]
+    []
   );
 
-  // Register bridge listeners
+  // Register bridge listeners once — skip redundant React re-renders when HUD is unchanged
   useEffect(() => {
     gameBridge.registerListeners({
       onHudUpdate: (snapshot) => {
-        setHud(snapshot);
+        setHud((prev) => {
+          if (
+            prev.levelId === snapshot.levelId &&
+            prev.giftsCollected === snapshot.giftsCollected &&
+            prev.giftsTotal === snapshot.giftsTotal &&
+            prev.giftsRequired === snapshot.giftsRequired &&
+            prev.score === snapshot.score &&
+            prev.greetingsCount === snapshot.greetingsCount &&
+            prev.dsaUnlocked === snapshot.dsaUnlocked &&
+            prev.dsaSolved === snapshot.dsaSolved &&
+            prev.toastText === snapshot.toastText &&
+            prev.playerState === snapshot.playerState &&
+            prev.nearbyPrompt?.id === snapshot.nearbyPrompt?.id &&
+            prev.nearbyPrompt?.label === snapshot.nearbyPrompt?.label &&
+            prev.guideTarget?.direction === snapshot.guideTarget?.direction &&
+            prev.guideTarget?.label === snapshot.guideTarget?.label &&
+            prev.guideTarget?.ready === snapshot.guideTarget?.ready
+          ) {
+            return prev;
+          }
+          return snapshot;
+        });
       },
       onOpenDsaStation: () => {
-        if (user) setScreen('DSA_ACTIVITY');
+        if (userRef.current) setScreen('DSA_ACTIVITY');
       },
       onRequestSleighLaunch: () => {
-        if (user) finalizeLevel(activeLevelId, 200, true);
+        if (userRef.current) finalizeLevel(activeLevelIdRef.current, 200, true);
       },
     });
-  }, [user, activeLevelId, finalizeLevel]);
+  }, [finalizeLevel]);
 
   const startLevel = async (levelId: number) => {
     audioEngine.unlock();
+    if (document.activeElement instanceof HTMLButtonElement) {
+      document.activeElement.blur();
+    }
     const ok = await requireGoogleSignIn();
     if (!ok) return;
     const clamped = Math.max(1, Math.min(save.unlockedLevel, levelId));
@@ -263,6 +297,7 @@ export default function App() {
     setShowQuiz(null);
     setShowWheel(false);
     setScreen('PLAYING');
+    gameBridge.paused = false;
     gameBridge.loadLevel(clamped);
     setSave((prev) => {
       const next = { ...prev, lastPlayedLevel: clamped };
@@ -324,6 +359,8 @@ export default function App() {
   };
 
   const handleLogOff = async () => {
+    gameBridge.paused = true;
+    gameBridge.resetInput();
     await logOff();
     setActiveLevelId(1);
     setScreen('TITLE_MENU');
@@ -339,7 +376,16 @@ export default function App() {
   };
 
   return (
-    <div className="relative h-full w-full overflow-hidden bg-[#071614] text-[#FAF6EE]">
+    <div
+      className="relative h-full w-full overflow-hidden bg-[#071614] text-[#FAF6EE]"
+      onClick={(e) => {
+        // Keep keyboard controls active after clicking HUD buttons
+        const target = e.target as HTMLElement | null;
+        if (target?.closest('button') && screen === 'PLAYING') {
+          (target.closest('button') as HTMLButtonElement).blur();
+        }
+      }}
+    >
       {/* Live Phaser Village World */}
       <PhaserCanvas levelId={activeLevelId} />
 
@@ -782,12 +828,12 @@ export default function App() {
 
       {/* Quick Station + Q&A Bar on desktop */}
       {user && screen === 'PLAYING' && !hud.nearbyPrompt && (
-        <div className="fixed bottom-4 left-1/2 z-10 hidden -translate-x-1/2 flex-col items-center gap-1.5 sm:flex">
+        <div className="pointer-events-auto fixed bottom-4 left-1/2 z-20 hidden -translate-x-1/2 flex-col items-center gap-1.5 sm:flex">
           <div className="flex items-center gap-2">
             <button
               type="button"
               onClick={() => setScreen('DSA_ACTIVITY')}
-              className="inline-flex items-center gap-2 whitespace-nowrap shrink-0 rounded-md border border-[#E6BF6A]/55 bg-[#0B2220]/92 px-4 py-2 text-xs font-semibold text-[#FAF6EE] backdrop-blur-md transition-colors hover:border-[#E6BF6A] hover:bg-[#133A34]"
+              className="cursor-pointer inline-flex items-center gap-2 whitespace-nowrap shrink-0 rounded-md border border-[#E6BF6A]/55 bg-[#0B2220]/92 px-4 py-2 text-xs font-semibold text-[#FAF6EE] backdrop-blur-md transition-colors hover:border-[#E6BF6A] hover:bg-[#133A34]"
             >
               <span className="text-[#E6BF6A]">DSA</span>
               <span>Open {activeLevel.dsa.stationName}</span>
