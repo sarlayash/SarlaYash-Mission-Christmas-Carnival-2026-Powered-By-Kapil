@@ -78,12 +78,15 @@ export const IntroVideoModal: React.FC<IntroVideoModalProps> = ({
         .getVoices()
         .filter((v) => v.lang.toLowerCase().startsWith('en'));
       setAvailableVoices(voices);
-      if (voices.length > 0 && !selectedVoiceURI) {
-        const preferred =
-          voices.find((v) => /natural|google us english|samantha|daniel|aria/i.test(v.name)) ??
-          voices.find((v) => v.lang === 'en-US') ??
-          voices[0];
-        setSelectedVoiceURI(preferred.voiceURI);
+      if (voices.length > 0) {
+        setSelectedVoiceURI((prev) => {
+          if (prev && voices.some((v) => v.voiceURI === prev)) return prev;
+          const preferred =
+            voices.find((v) => /natural|google us english|samantha|daniel|aria/i.test(v.name)) ??
+            voices.find((v) => v.lang === 'en-US') ??
+            voices[0];
+          return preferred.voiceURI;
+        });
       }
     };
     loadVoices();
@@ -92,7 +95,7 @@ export const IntroVideoModal: React.FC<IntroVideoModalProps> = ({
       window.speechSynthesis.cancel();
       window.speechSynthesis.onvoiceschanged = null;
     };
-  }, [selectedVoiceURI]);
+  }, []);
 
   const stopSpeech = useCallback(() => {
     if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
@@ -776,6 +779,60 @@ function drawChapterGraphic(
       ctx.font = '700 20px "IBM Plex Mono", monospace';
       ctx.fillText(k.label, k.x, k.y + 7);
     });
+  } else if (kind === 'characters') {
+    const cast = ['Santa', 'Elves', 'Family', 'Rudolph'];
+    cast.forEach((name, i) => {
+      const angle = (i / cast.length) * Math.PI * 2 + now * 0.0007;
+      const cx = gx + Math.cos(angle) * 76;
+      const cy = gy - 20 + Math.sin(angle) * 44;
+      ctx.fillStyle = i % 2 === 0 ? '#B91C1C' : '#17493D';
+      ctx.strokeStyle = '#E6BF6A';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(cx, cy, 32, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = '#FAF6EE';
+      ctx.font = '600 12px "Plus Jakarta Sans", sans-serif';
+      ctx.fillText(name, cx, cy + 4);
+    });
+  } else if (kind === 'collectibles') {
+    const items = [
+      { label: 'GIFT', col: '#B91C1C', x: gx - 70, y: gy - 45 },
+      { label: 'COCOA', col: '#92400E', x: gx + 30, y: gy - 55 },
+      { label: 'COOKIE', col: '#B4692D', x: gx - 45, y: gy + 28 },
+      { label: 'STAR', col: '#D4A853', x: gx + 55, y: gy + 20 },
+    ];
+    items.forEach((it, i) => {
+      const bob = Math.sin(now * 0.004 + i) * 7;
+      ctx.fillStyle = it.col;
+      ctx.strokeStyle = '#FAF6EE';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.roundRect(it.x - 36, it.y - 24 + bob, 72, 48, 10);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = '#FAF6EE';
+      ctx.font = '700 12px "IBM Plex Mono", monospace';
+      ctx.fillText(it.label, it.x, it.y + 4 + bob);
+    });
+  } else if (kind === 'pwa_save') {
+    ctx.fillStyle = 'rgba(11, 34, 32, 0.92)';
+    ctx.strokeStyle = '#E6BF6A';
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.roundRect(gx - 54, gy - 108, 108, 178, 18);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = '#17493D';
+    ctx.fillRect(gx - 42, gy - 84, 84, 126);
+    ctx.fillStyle = '#F6D483';
+    ctx.font = '700 13px "IBM Plex Mono", monospace';
+    ctx.fillText('PWA', gx, gy - 32);
+    ctx.fillText('OFFLINE', gx, gy - 12);
+    ctx.fillStyle = '#FAF6EE';
+    ctx.font = '600 11px "Plus Jakarta Sans", sans-serif';
+    ctx.fillText('Auto-Saved', gx, gy + 16);
   }
 
   ctx.restore();

@@ -195,6 +195,10 @@ export class VillageScene extends Phaser.Scene {
     this.collectibles = [];
     this.npcEntities = [];
     this.garlandBulbs = [];
+    this.flyingSleigh = undefined;
+    this.speechBubble = undefined;
+    this.auroraGraphics = undefined;
+    this.speechHideTimer = 0;
 
     const worldH = 720;
     this.physics.world.setBounds(0, 0, level.worldWidth, worldH);
@@ -440,7 +444,7 @@ export class VillageScene extends Phaser.Scene {
   }
 
   private launchSleighFlyby(): void {
-    if (!this.flyingSleigh) {
+    if (!this.flyingSleigh || !this.flyingSleigh.active) {
       this.flyingSleigh = this.add.image(this.player.x - 280, 170, 'flying_sleigh').setDepth(7).setScale(1.25);
     }
     this.sleighFlyActive = true;
@@ -592,7 +596,7 @@ export class VillageScene extends Phaser.Scene {
     }
 
     // Ambient sleigh flyby
-    if (this.flyingSleigh && !this.sleighFlyActive) {
+    if (this.flyingSleigh && this.flyingSleigh.active && !this.sleighFlyActive) {
       this.flyingSleigh.x += 48 * dt;
       this.flyingSleigh.y = 140 + Math.sin(time * 0.0015) * 18;
       if (this.flyingSleigh.x > this.level.worldWidth + 240) {

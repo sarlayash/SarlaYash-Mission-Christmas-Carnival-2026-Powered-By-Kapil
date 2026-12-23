@@ -205,6 +205,7 @@ export const QrScanModal: React.FC<QrScanModalProps> = ({
       };
       rafRef.current = requestAnimationFrame(tick);
     } catch {
+      stopCamera();
       setCameraError('Camera permission denied or unavailable. Upload a QR image file below.');
     }
   };
@@ -247,7 +248,22 @@ export const QrScanModal: React.FC<QrScanModalProps> = ({
       setCopied(true);
       window.setTimeout(() => setCopied(false), 1800);
     } catch {
-      // Clipboard fallback silently ignored
+      // Fallback for non-HTTPS or sandboxed iframes
+      try {
+        const ta = document.createElement('textarea');
+        ta.value = text;
+        ta.setAttribute('readonly', '');
+        ta.style.position = 'fixed';
+        ta.style.opacity = '0';
+        document.body.appendChild(ta);
+        ta.select();
+        document.execCommand('copy');
+        document.body.removeChild(ta);
+        setCopied(true);
+        window.setTimeout(() => setCopied(false), 1800);
+      } catch {
+        // Ignore if blocked
+      }
     }
   };
 

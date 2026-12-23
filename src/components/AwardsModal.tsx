@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { Award, CheckCircle2, Download, ShieldCheck, X } from 'lucide-react';
 import {
   BADGE_DEFINITIONS,
@@ -19,7 +19,13 @@ interface AwardsModalProps {
 export const AwardsModal: React.FC<AwardsModalProps> = ({ save, onUpdateName, onClose }) => {
   const [activeTab, setActiveTab] = useState<'certificate' | 'badges' | 'verify'>('certificate');
   const [draftName, setDraftName] = useState(save.playerName);
+  const [debouncedName, setDebouncedName] = useState(save.playerName);
   const [verifyInput, setVerifyInput] = useState(save.certificateCode ?? '');
+
+  useEffect(() => {
+    const t = window.setTimeout(() => setDebouncedName(draftName), 120);
+    return () => window.clearTimeout(t);
+  }, [draftName]);
 
   const completedCount = Object.values(save.completedLevels).filter((l) => l.completed).length;
   const totalStars = Object.values(save.completedLevels).reduce((s, l) => s + l.stars, 0);
@@ -27,9 +33,9 @@ export const AwardsModal: React.FC<AwardsModalProps> = ({ save, onUpdateName, on
   const previewSave = useMemo(
     () => ({
       ...save,
-      playerName: normalizePlayerName(draftName),
+      playerName: normalizePlayerName(debouncedName),
     }),
-    [save, draftName]
+    [save, debouncedName]
   );
 
   const certPreviewUrl = useMemo(() => renderCertificatePng(previewSave), [previewSave]);
@@ -37,6 +43,7 @@ export const AwardsModal: React.FC<AwardsModalProps> = ({ save, onUpdateName, on
   const verifyResult = verifyInput.trim() ? verifyCertificateCodeFormat(verifyInput, previewSave) : null;
 
   const handleSaveName = () => {
+    setDebouncedName(draftName);
     onUpdateName(normalizePlayerName(draftName));
   };
 
@@ -109,10 +116,12 @@ export const AwardsModal: React.FC<AwardsModalProps> = ({ save, onUpdateName, on
                 <button
                   type="button"
                   onClick={() => {
+                    const cleanName = normalizePlayerName(draftName);
                     handleSaveName();
+                    const freshUrl = renderCertificatePng({ ...save, playerName: cleanName });
                     triggerPngDownload(
-                      certPreviewUrl,
-                      `SarlaYash-Certificate-2026-${previewSave.playerName.replace(/\s+/g, '_')}.png`
+                      freshUrl,
+                      `SarlaYash-Certificate-2026-${cleanName.replace(/\s+/g, '_')}.png`
                     );
                   }}
                   className="inline-flex items-center justify-center gap-2 whitespace-nowrap shrink-0 rounded-md bg-[#D4A853] px-5 py-2.5 text-sm font-semibold text-[#091B18] transition-colors hover:bg-[#E6BF6A]"

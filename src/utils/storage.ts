@@ -40,7 +40,14 @@ export function loadSaveState(): SaveState {
       earnedBadgeIds: Array.isArray(parsed.earnedBadgeIds) ? parsed.earnedBadgeIds : [],
     };
     const completedCount = Object.values(merged.completedLevels).filter((l) => l.completed).length;
-    merged.unlockedLevel = Math.max(merged.unlockedLevel || 1, Math.min(15, completedCount + 1));
+    merged.unlockedLevel = Math.min(
+      15,
+      Math.max(1, merged.unlockedLevel || 1, Math.min(15, completedCount + 1))
+    );
+    merged.lastPlayedLevel = Math.min(
+      merged.unlockedLevel,
+      Math.max(1, merged.lastPlayedLevel || 1)
+    );
     merged.earnedBadgeIds = computeEarnedBadgeIds(completedCount);
     if (completedCount >= 1) {
       merged.certificateCode = generateCertificateCode(merged.playerName, completedCount, merged.totalScore);
