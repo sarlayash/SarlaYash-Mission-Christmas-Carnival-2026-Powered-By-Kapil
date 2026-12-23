@@ -1,5 +1,5 @@
 import React from 'react';
-import { Award, ArrowRight, RotateCcw, Star } from 'lucide-react';
+import { Award, ArrowRight, Gift, HelpCircle, RotateCcw, Star } from 'lucide-react';
 import { LevelConfig } from '../types/game';
 
 interface VictoryBannerProps {
@@ -8,8 +8,11 @@ interface VictoryBannerProps {
   gifts: number;
   stars: number;
   isFinale: boolean;
+  spinsAvailable: number;
   onNextLevel: () => void;
   onOpenAwards: () => void;
+  onOpenTrivia: () => void;
+  onOpenWheel: () => void;
   onReplay: () => void;
 }
 
@@ -19,14 +22,17 @@ export const VictoryBanner: React.FC<VictoryBannerProps> = ({
   gifts,
   stars,
   isFinale,
+  spinsAvailable,
   onNextLevel,
   onOpenAwards,
+  onOpenTrivia,
+  onOpenWheel,
   onReplay,
 }) => {
   return (
-    <div className="fixed inset-0 z-40 flex items-center justify-center bg-[#040E0C]/82 p-4 backdrop-blur-sm">
-      <div className="w-full max-w-2xl overflow-hidden rounded-xl border border-[#D4A853]/45 bg-[#0B2220] text-[#FAF6EE]">
-        <div className="relative h-48 w-full overflow-hidden bg-[#0F2F2B] sm:h-56">
+    <div className="fixed inset-0 z-40 flex items-center justify-center bg-[#040E0C]/82 p-3 backdrop-blur-sm sm:p-4">
+      <div className="flex max-h-[92vh] w-full max-w-2xl flex-col overflow-hidden rounded-xl border border-[#D4A853]/45 bg-[#0B2220] text-[#FAF6EE]">
+        <div className="relative h-44 w-full shrink-0 overflow-hidden bg-[#0F2F2B] sm:h-52">
           <img
             src={`${import.meta.env.BASE_URL}src/assets/images/carnival_sleigh_banner_1798042483762.jpg`}
             alt="Santa flying sleigh over the snowy Christmas carnival village"
@@ -44,14 +50,14 @@ export const VictoryBanner: React.FC<VictoryBannerProps> = ({
           </div>
         </div>
 
-        <div className="space-y-5 p-6">
+        <div className="space-y-5 overflow-y-auto p-5 sm:p-6">
           <div className="flex items-center justify-between border-b border-white/10 pb-4">
             <div className="flex items-center gap-1.5" aria-label={`Earned ${stars} out of 3 stars`}>
               {[1, 2, 3].map((s) => (
                 <Star
                   key={s}
-                  className={`h-7 w-7 ${
-                    stars >= s ? 'fill-[#E6BF6A] text-[#E6BF6A]' : 'text-white/20'
+                  className={`h-7 w-7 transition-transform ${
+                    stars >= s ? 'fill-[#E6BF6A] text-[#E6BF6A] scale-105' : 'text-white/20'
                   }`}
                 />
               ))}
@@ -70,32 +76,55 @@ export const VictoryBanner: React.FC<VictoryBannerProps> = ({
 
           <p className="text-sm leading-relaxed text-[#F4F7FA]/80">
             {isFinale
-              ? 'Congratulations! You mastered all 15 Data Structures & Algorithms stations across SarlaYash Mission Christmas Carnival 2026. Download your verified PNG badges and official certificate now.'
-              : `${level.dsa.stationName} solved (${level.dsa.complexity}). Level ${Math.min(15, level.id + 1)} is now unlocked and saved to your progress.`}
+              ? 'Congratulations! You mastered all 15 Data Structures & Algorithms stations across SarlaYash Mission Christmas Carnival 2026. Spin the Bonus Prize Wheel and download your verified PNG badges and official certificate!'
+              : `${level.dsa.stationName} solved (${level.dsa.complexity}). Level ${Math.min(15, level.id + 1)} is now unlocked and saved to your Google account.`}
+            {stars < 3 && (
+              <span className="mt-1.5 block text-xs text-[#E6BF6A]">
+                Tip: Collect {level.requiredGifts + 2} gifts in this level to earn all 3 stars!
+              </span>
+            )}
           </p>
 
-          <div className="flex flex-wrap items-center justify-end gap-3 pt-1">
+          <div className="flex flex-wrap items-center justify-end gap-2.5 pt-1">
             <button
               type="button"
               onClick={onReplay}
-              className="inline-flex items-center gap-2 whitespace-nowrap shrink-0 rounded-md border border-white/15 bg-[#091B18] px-4 py-2.5 text-sm font-medium text-[#FAF6EE] hover:bg-[#123330]"
+              className="inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 rounded-md border border-white/15 bg-[#091B18] px-3.5 py-2.5 text-xs font-medium text-[#FAF6EE] hover:bg-[#123330]"
             >
-              <RotateCcw className="h-4 w-4" />
+              <RotateCcw className="h-3.5 w-3.5" />
               Replay
             </button>
             <button
               type="button"
-              onClick={onOpenAwards}
-              className="inline-flex items-center gap-2 whitespace-nowrap shrink-0 rounded-md border border-[#D4A853]/50 bg-[#0F3D2E] px-4 py-2.5 text-sm font-medium text-[#FAF6EE] hover:bg-[#16513E]"
+              onClick={onOpenTrivia}
+              className="inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 rounded-md border border-white/20 bg-[#091B18] px-3.5 py-2.5 text-xs font-medium text-[#FAF6EE] hover:bg-[#123330]"
             >
-              <Award className="h-4 w-4 text-[#E6BF6A]" />
-              Badges & Certificate
+              <HelpCircle className="h-3.5 w-3.5 text-[#E6BF6A]" />
+              Q&A & Fun Fact
+            </button>
+            {(spinsAvailable > 0 || isFinale) && (
+              <button
+                type="button"
+                onClick={onOpenWheel}
+                className="inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 rounded-md border border-[#E6BF6A] bg-[#B91C1C] px-4 py-2.5 text-xs font-semibold text-[#FAF6EE] hover:bg-[#991B1B]"
+              >
+                <Gift className="h-3.5 w-3.5 text-[#F6D483]" />
+                {spinsAvailable > 0 ? `Spin Bonus Wheel (${spinsAvailable})` : 'Bonus Wheel'}
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={onOpenAwards}
+              className="inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 rounded-md border border-[#D4A853]/50 bg-[#0F3D2E] px-3.5 py-2.5 text-xs font-medium text-[#FAF6EE] hover:bg-[#16513E]"
+            >
+              <Award className="h-3.5 w-3.5 text-[#E6BF6A]" />
+              Badges & Cert
             </button>
             {!isFinale && (
               <button
                 type="button"
                 onClick={onNextLevel}
-                className="inline-flex items-center gap-2 whitespace-nowrap shrink-0 rounded-md bg-[#D4A853] px-5 py-2.5 text-sm font-semibold text-[#091B18] hover:bg-[#E6BF6A]"
+                className="inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 rounded-md bg-[#D4A853] px-5 py-2.5 text-xs font-semibold text-[#091B18] hover:bg-[#E6BF6A]"
               >
                 Next Level
                 <ArrowRight className="h-4 w-4" />

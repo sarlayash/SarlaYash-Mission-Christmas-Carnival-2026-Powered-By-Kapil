@@ -157,6 +157,10 @@ class AudioEngine {
       this.playTone(1320 + (i % 3) * 240, 0.12, 'sine', 0.045, 1680 + i * 40, i * 0.06);
     }
   }
+
+  public playWheelTick(): void {
+    this.playTone(760 + Math.random() * 120, 0.032, 'triangle', 0.05, 320);
+  }
 }
 
 export const audioEngine = new AudioEngine();

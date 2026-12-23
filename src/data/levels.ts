@@ -36,7 +36,7 @@ const DSA_CHALLENGES: DsaChallengeConfig[] = [
     type: 'stack_lifo',
     topicLabel: 'Stack · LIFO',
     stationName: 'Gingerbread Cookie Stack',
-    prompt: 'Serve cookies in Last-In, First-Out order: push Star, Bell, Wreath — then pop the top cookie!',
+    prompt: 'Push all 3 cookies (Star, Bell, Wreath) onto the stack — then pop the top (last-in) cookie!',
     hint: 'A Stack always removes the most recently pushed item from the top.',
     complexity: 'O(1) push / pop',
     values: [1, 2, 3],
@@ -179,13 +179,13 @@ function buildArchetypeProps(archetype: number, id: number, worldWidth: number, 
     case 0: // Courtyard Promenade (L1, L6, L11)
       return [
         { kind: 'arch_carnival', x: 125, y: g },
-        { kind: 'lamp', x: 375, y: g },
-        { kind: stallA, x: 540, y: g },
-        { kind: 'tree_decorated', x: 830, y: g, scale: 1.02 },
-        { kind: cottageA, x: 1130, y: g },
+        { kind: 'lamp', x: 350, y: g },
+        { kind: stallA, x: 605, y: g },
+        { kind: 'tree_decorated', x: 860, y: g, scale: 1.02 },
+        { kind: cottageA, x: 1135, y: g },
         { kind: 'snowman', x: 1300, y: g },
-        { kind: 'ferris_wheel', x: 1520, y: g, scale: 0.96 },
-        { kind: stallB, x: 1790, y: g },
+        { kind: 'ferris_wheel', x: 1495, y: g, scale: 0.96 },
+        { kind: stallB, x: 1705, y: g },
         { kind: 'lamp', x: worldWidth - 460, y: g },
         { kind: 'tree_decorated', x: worldWidth - 260, y: g, scale: 1.08 },
         { kind: 'sleigh_parked', x: worldWidth - 135, y: g },
@@ -193,10 +193,10 @@ function buildArchetypeProps(archetype: number, id: number, worldWidth: number, 
     case 1: // Market Rooftops (L2, L7, L12)
       return [
         { kind: 'arch_carnival', x: 125, y: g },
-        { kind: stallA, x: 470, y: g },
-        { kind: 'lamp', x: 640, y: g },
-        { kind: stallB, x: 820, y: g },
-        { kind: 'tree_pine', x: 1030, y: g, scale: 0.95 },
+        { kind: stallA, x: 595, y: g },
+        { kind: 'lamp', x: 710, y: g },
+        { kind: stallB, x: 845, y: g },
+        { kind: 'tree_pine', x: 1035, y: g, scale: 0.95 },
         { kind: cottageB, x: 1270, y: g },
         { kind: 'snowman', x: 1455, y: g },
         { kind: id === 12 ? 'ferris_wheel' : 'stall_cocoa', x: 1680, y: g, scale: id === 12 ? 0.98 : 1 },
@@ -207,13 +207,13 @@ function buildArchetypeProps(archetype: number, id: number, worldWidth: number, 
     case 2: // Alpine Switchback (L3, L8, L13)
       return [
         { kind: 'arch_carnival', x: 125, y: g },
-        { kind: 'tree_pine', x: 420, y: g, scale: 0.92 },
+        { kind: 'tree_pine', x: 405, y: g, scale: 0.92 },
         { kind: cottageA, x: 690, y: g },
         { kind: 'lamp', x: 890, y: g },
         { kind: 'tree_decorated', x: 1120, y: g, scale: 1.08 },
-        { kind: stallA, x: 1380, y: g },
-        { kind: 'snowman', x: 1560, y: g },
-        { kind: cottageB, x: 1790, y: g },
+        { kind: stallA, x: 1355, y: g },
+        { kind: 'snowman', x: 1515, y: g },
+        { kind: cottageB, x: 1705, y: g },
         { kind: 'lamp', x: worldWidth - 455, y: g },
         { kind: 'tree_decorated', x: worldWidth - 255, y: g, scale: 1.06 },
         { kind: 'sleigh_parked', x: worldWidth - 135, y: g },
@@ -221,28 +221,28 @@ function buildArchetypeProps(archetype: number, id: number, worldWidth: number, 
     case 3: // Village Hearth Walk (L4, L9, L14)
       return [
         { kind: 'arch_carnival', x: 125, y: g },
-        { kind: 'snowman', x: 390, y: g },
-        { kind: cottageB, x: 585, y: g },
+        { kind: 'snowman', x: 350, y: g },
+        { kind: cottageB, x: 595, y: g },
         { kind: 'lamp', x: 800, y: g },
         { kind: stallA, x: 990, y: g },
         { kind: 'tree_decorated', x: 1245, y: g, scale: 1.02 },
-        { kind: cottageA, x: 1530, y: g },
-        { kind: 'lamp', x: 1740, y: g },
-        { kind: stallB, x: 1920, y: g },
+        { kind: cottageA, x: 1500, y: g },
+        { kind: 'lamp', x: 1620, y: g },
+        { kind: stallB, x: 1720, y: g },
         { kind: 'tree_decorated', x: worldWidth - 265, y: g, scale: 1.05 },
         { kind: 'sleigh_parked', x: worldWidth - 135, y: g },
       ];
     default: // Summit Runway (L5, L10, L15 Grand Finale)
       return [
         { kind: 'arch_carnival', x: 125, y: g },
-        { kind: 'lamp', x: 380, y: g },
-        { kind: stallB, x: 550, y: g },
-        { kind: cottageA, x: 845, y: g },
+        { kind: 'lamp', x: 350, y: g },
+        { kind: stallB, x: 610, y: g },
+        { kind: cottageA, x: 860, y: g },
         { kind: 'tree_decorated', x: 1120, y: g, scale: 1.06 },
         { kind: 'snowman', x: 1295, y: g },
         { kind: 'ferris_wheel', x: 1535, y: g, scale: 1.0 },
-        { kind: stallA, x: 1815, y: g },
-        { kind: cottageB, x: 2090, y: g },
+        { kind: stallA, x: 1795, y: g },
+        { kind: cottageB, x: 2045, y: g },
         { kind: 'lamp', x: worldWidth - 465, y: g },
         { kind: 'tree_decorated', x: worldWidth - 265, y: g, scale: 1.12 },
         { kind: 'sleigh_parked', x: worldWidth - 135, y: g },
@@ -255,49 +255,49 @@ function buildArchetypePlatforms(archetype: number, id: number): PlatformDef[] {
   switch (archetype) {
     case 0: // Courtyard Promenade — welcoming staircase, high canopy bridge, moving lift
       return [
-        { x: 435, y: 472, w: 155, kind: 'wood' },
+        { x: 415, y: 468, w: 140, kind: 'wood' },
         { x: 675, y: 368, w: 165, kind: 'snow_ledge' },
         { x: 965, y: 325, w: 175, kind: 'wood' },
         { x: 1275, y: 356, w: 165, kind: 'moving', moveRange: 80, moveSpeed: speedBoost },
         { x: 1615, y: 318, w: 170, kind: 'snow_ledge' },
-        { x: 1860, y: 446, w: 150, kind: 'wood' },
+        { x: 1900, y: 446, w: 140, kind: 'wood' },
       ];
     case 1: // Market Rooftops — rhythmic bazaar jumps & double-jump star skyway
       return [
-        { x: 405, y: 468, w: 150, kind: 'wood' },
+        { x: 405, y: 468, w: 135, kind: 'wood' },
         { x: 625, y: 360, w: 155, kind: 'roof' },
         { x: 915, y: 318, w: 155, kind: 'snow_ledge' },
         { x: 1185, y: 355, w: 160, kind: 'moving', moveRange: 75, moveSpeed: speedBoost },
-        { x: 1495, y: 325, w: 165, kind: 'roof' },
-        { x: 1785, y: 442, w: 155, kind: 'wood' },
+        { x: 1545, y: 325, w: 165, kind: 'roof' },
+        { x: 1890, y: 446, w: 140, kind: 'wood' },
       ];
     case 2: // Alpine Switchback — elevated ledges & smooth gondola crossing
       return [
-        { x: 460, y: 470, w: 155, kind: 'snow_ledge' },
+        { x: 435, y: 470, w: 145, kind: 'snow_ledge' },
         { x: 695, y: 356, w: 165, kind: 'roof' },
         { x: 970, y: 316, w: 150, kind: 'snow_ledge' },
         { x: 1265, y: 348, w: 170, kind: 'moving', moveRange: 90, moveSpeed: speedBoost },
         { x: 1585, y: 316, w: 165, kind: 'snow_ledge' },
-        { x: 1865, y: 440, w: 155, kind: 'wood' },
+        { x: 1885, y: 434, w: 135, kind: 'wood' },
       ];
     case 3: // Village Hearth Walk — wide courtyard bridges & dual moving snow lifts
       return [
-        { x: 420, y: 470, w: 145, kind: 'wood' },
+        { x: 410, y: 468, w: 135, kind: 'wood' },
         { x: 670, y: 352, w: 165, kind: 'roof' },
         { x: 975, y: 365, w: 160, kind: 'moving', moveRange: 75, moveSpeed: speedBoost },
         { x: 1280, y: 318, w: 165, kind: 'snow_ledge' },
         { x: 1580, y: 352, w: 165, kind: 'moving', moveRange: 75, moveSpeed: speedBoost + 0.1 },
-        { x: 1895, y: 440, w: 160, kind: 'wood' },
+        { x: 1915, y: 442, w: 135, kind: 'wood' },
       ];
     default: // Summit Runway — grand long climb with twin moving lifts & high star skyway
       return [
-        { x: 430, y: 470, w: 155, kind: 'wood' },
+        { x: 420, y: 468, w: 140, kind: 'wood' },
         { x: 680, y: 358, w: 165, kind: 'snow_ledge' },
         { x: 970, y: 306, w: 165, kind: 'roof' },
         { x: 1295, y: 356, w: 165, kind: 'moving', moveRange: 85, moveSpeed: speedBoost },
         { x: 1610, y: 304, w: 170, kind: 'snow_ledge' },
         { x: 1925, y: 352, w: 165, kind: 'moving', moveRange: 85, moveSpeed: speedBoost + 0.12 },
-        { x: 2210, y: 438, w: 155, kind: 'wood' },
+        { x: 2235, y: 444, w: 145, kind: 'wood' },
       ];
   }
 }
@@ -309,6 +309,7 @@ function buildLevelLayout(index: number): LevelConfig {
   const archetype = index % 5;
   const groundY = 590;
   const worldWidth = archetype === 4 ? (id === 15 ? 2760 : 2640) : 2280 + (id % 2) * 80;
+  const requiredGifts = id === 15 ? 6 : id >= 11 ? 5 : id >= 7 ? 4 : id >= 4 ? 4 : 3;
 
   const props = buildArchetypeProps(archetype, id, worldWidth, groundY);
   const platforms = buildArchetypePlatforms(archetype, id);
@@ -325,8 +326,8 @@ function buildLevelLayout(index: number): LevelConfig {
       y: groundY,
       greeting:
         id === 15
-          ? 'Ho ho ho! Ready the priority heap — tonight our sleigh flies across SarlaYash!'
-          : `Ho ho ho! Welcome to ${meta.title}! Gather ${3 + (id % 3)} gifts, then visit the ${dsa.stationName}.`,
+          ? `Ho ho ho! Collect ${requiredGifts} gifts and ready the priority heap — tonight our sleigh flies across SarlaYash!`
+          : `Ho ho ho! Welcome to ${meta.title}! Gather ${requiredGifts} gifts, then visit the ${dsa.stationName}.`,
     },
     {
       id: `l${id}_child1`,
@@ -411,9 +412,10 @@ function buildLevelLayout(index: number): LevelConfig {
 
   // Two friendly ground-lane gifts along open snowy plaza stretches (clear of cottage doorways!)
   const g1X = archetype === 2 ? 500 : archetype === 3 ? 445 : 640;
+  const g2X = archetype === 2 ? 1515 : 1650;
   collectibles.push(
     { id: `l${id}_g1`, kind: 'gift', x: g1X, y: groundY - 40, points: 100 },
-    { id: `l${id}_g2`, kind: 'candy_cane', x: 1650, y: groundY - 40, points: 90 }
+    { id: `l${id}_g2`, kind: 'candy_cane', x: g2X, y: groundY - 40, points: 90 }
   );
   if (archetype === 4) {
     collectibles.push({
@@ -435,7 +437,7 @@ function buildLevelLayout(index: number): LevelConfig {
     skyBottom: meta.skyBottom,
     auroraTint: meta.auroraTint,
     timeOfDay: meta.timeOfDay,
-    requiredGifts: 3 + (id % 3),
+    requiredGifts,
     hasFlyingSleigh: id === 1 || id === 3 || id === 5 || id === 8 || id === 10 || id === 12 || id === 15,
     isFinale: id === 15,
     platforms,

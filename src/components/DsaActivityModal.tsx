@@ -202,7 +202,7 @@ export const DsaActivityModal: React.FC<DsaActivityModalProps> = ({
         const mid = Math.floor((binLow + binHigh) / 2);
         return (
           <div className="space-y-4">
-            <div className="grid grid-cols-5 gap-2 sm:grid-cols-9">
+            <div className="grid grid-cols-5 gap-1.5 sm:grid-cols-9 sm:gap-2">
               {dsa.values.map((val, idx) => {
                 const inRange = idx >= binLow && idx <= binHigh;
                 const isMid = idx === mid;
@@ -228,7 +228,7 @@ export const DsaActivityModal: React.FC<DsaActivityModalProps> = ({
                         setFeedback({ kind: 'idle', text: `${val}° is too hot — discarded right half!` });
                       }
                     }}
-                    className={`rounded-lg border px-2 py-3 text-center transition-colors ${
+                    className={`rounded-lg border px-1 py-2.5 text-center transition-colors sm:px-2 sm:py-3 ${
                       !inRange
                         ? 'border-white/5 bg-white/5 opacity-30'
                         : isMid
@@ -388,7 +388,7 @@ export const DsaActivityModal: React.FC<DsaActivityModalProps> = ({
               )}
               <span className="font-mono-num text-xs text-[#F4F7FA]/45">NULL</span>
             </div>
-            <div className="grid grid-cols-4 gap-3">
+            <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
               {scrambled.map((val) => {
                 const used = linkedOrder.includes(val);
                 return (
@@ -427,37 +427,41 @@ export const DsaActivityModal: React.FC<DsaActivityModalProps> = ({
       case 'bubble_sort':
         return (
           <div className="space-y-4">
-            <div className="flex items-end justify-center gap-3 pt-4">
+            <div className="flex items-end justify-center gap-2 pt-4 sm:gap-4">
               {sortArr.map((val, idx) => (
-                <div key={`${val}-${idx}`} className="flex flex-col items-center gap-1.5">
-                  <div
-                    className="flex w-12 items-end justify-center rounded-t-md border border-[#E6BF6A]/40 bg-[#B91C1C] pb-2 font-mono-num text-sm font-semibold text-[#FAF6EE]"
-                    style={{ height: `${val * 2.4 + 28}px` }}
-                  >
-                    {val}
-                  </div>
-                  {idx < sortArr.length - 1 && (
-                    <button
-                      type="button"
-                      disabled={solved}
-                      onClick={() => {
-                        const next = [...sortArr];
-                        [next[idx], next[idx + 1]] = [next[idx + 1], next[idx]];
-                        setSortArr(next);
-                        audioEngine.playGreet();
-                        if (isSortedAsc(next)) {
-                          complete('Candy cane rack sorted ascending with Bubble Sort!');
-                        }
-                      }}
-                      className="rounded border border-white/20 bg-[#091B18] px-2 py-1 text-[11px] text-[#E6BF6A] hover:bg-[#16473C]"
-                    >
-                      Swap
-                    </button>
-                  )}
+                <div
+                  key={idx}
+                  className="flex w-12 items-end justify-center rounded-t-md border border-[#E6BF6A]/40 bg-[#B91C1C] pb-2 font-mono-num text-sm font-semibold text-[#FAF6EE] transition-all sm:w-14"
+                  style={{ height: `${val * 2.4 + 28}px` }}
+                >
+                  {val}
                 </div>
               ))}
             </div>
-            <p className="text-center text-xs text-[#F4F7FA]/65">Tap “Swap” between adjacent candy canes until shortest → tallest.</p>
+            <div className="flex items-center justify-center gap-2 sm:gap-4">
+              {sortArr.slice(0, -1).map((_, idx) => (
+                <button
+                  key={idx}
+                  type="button"
+                  disabled={solved}
+                  onClick={() => {
+                    const next = [...sortArr];
+                    [next[idx], next[idx + 1]] = [next[idx + 1], next[idx]];
+                    setSortArr(next);
+                    audioEngine.playGreet();
+                    if (isSortedAsc(next)) {
+                      complete('Candy cane rack sorted ascending with Bubble Sort!');
+                    }
+                  }}
+                  className="w-12 rounded border border-[#E6BF6A]/40 bg-[#091B18] px-1 py-1 text-[11px] font-medium text-[#E6BF6A] transition-colors hover:bg-[#16473C] sm:w-14"
+                >
+                  ⇄ {idx + 1}
+                </button>
+              ))}
+            </div>
+            <p className="text-center text-xs text-[#F4F7FA]/65">
+              Tap a swap button below any pair to trade adjacent candy canes until shortest → tallest.
+            </p>
           </div>
         );
 
@@ -563,6 +567,12 @@ export const DsaActivityModal: React.FC<DsaActivityModalProps> = ({
                 Lock Position
               </button>
             </div>
+            <p className="text-center text-xs text-[#F4F7FA]/65">
+              Active stocking <span className="font-mono-num text-[#E6BF6A]">{currentVal}</span>:{' '}
+              {insProgress > 0 && sortArr[insProgress - 1] > currentVal
+                ? `shift left past ${sortArr[insProgress - 1]}.`
+                : 'already in order — tap Lock Position!'}
+            </p>
           </div>
         );
       }
@@ -693,6 +703,11 @@ export const DsaActivityModal: React.FC<DsaActivityModalProps> = ({
                 </button>
               </div>
             </div>
+            {ptrLeft + 1 >= ptrRight && sum !== target && (
+              <p className="text-xs text-[#E6BF6A]">
+                Pointers met without hitting {target} — tap Reset below to try again!
+              </p>
+            )}
           </div>
         );
       }
@@ -702,13 +717,13 @@ export const DsaActivityModal: React.FC<DsaActivityModalProps> = ({
         const winSum = dsa.values.slice(winStart, winStart + k).reduce((a, b) => a + b, 0);
         return (
           <div className="space-y-4">
-            <div className="grid grid-cols-7 gap-2">
+            <div className="grid grid-cols-7 gap-1 sm:gap-2">
               {dsa.values.map((val, idx) => {
                 const inside = idx >= winStart && idx < winStart + k;
                 return (
                   <div
                     key={idx}
-                    className={`rounded-lg border py-3 text-center font-mono-num text-base font-semibold transition-colors ${
+                    className={`rounded-lg border py-2.5 text-center font-mono-num text-xs font-semibold transition-colors sm:py-3 sm:text-base ${
                       inside
                         ? 'border-[#E6BF6A] bg-[#164A3D] text-[#FAF6EE]'
                         : 'border-white/10 bg-[#091B18] text-[#F4F7FA]/55'
@@ -839,7 +854,7 @@ export const DsaActivityModal: React.FC<DsaActivityModalProps> = ({
                           if (next.length - 1 <= 7) {
                             complete(`Shortest BFS path reached Santa’s Cottage in ${next.length - 1} steps!`);
                           } else {
-                            nudge('You reached Santa, try resetting for a shorter route (≤ 7 hops).');
+                            nudge(`Reached Santa in ${next.length - 1} hops — shortest is 7! Undo or Reset for a shorter route.`);
                           }
                         } else {
                           const hasMove = [
@@ -879,9 +894,22 @@ export const DsaActivityModal: React.FC<DsaActivityModalProps> = ({
                 })
               )}
             </div>
-            <p className="text-center text-xs text-[#F4F7FA]/65">
-              Hops taken: <span className="font-mono-num text-[#E6BF6A]">{bfsPath.length - 1}</span> (shortest = 7)
-            </p>
+            <div className="flex flex-wrap items-center justify-center gap-3">
+              <p className="text-center text-xs text-[#F4F7FA]/65">
+                Hops taken: <span className="font-mono-num text-[#E6BF6A]">{bfsPath.length - 1}</span> (shortest = 7)
+              </p>
+              <button
+                type="button"
+                disabled={solved || bfsPath.length <= 1}
+                onClick={() => {
+                  setBfsPath((prev) => prev.slice(0, -1));
+                  setFeedback({ kind: 'idle', text: '' });
+                }}
+                className="rounded-md border border-white/20 bg-[#091B18] px-2.5 py-1 text-[11px] font-medium text-[#FAF6EE] hover:bg-[#133A34] disabled:opacity-35"
+              >
+                Undo Step
+              </button>
+            </div>
           </div>
         );
       }
@@ -931,8 +959,8 @@ export const DsaActivityModal: React.FC<DsaActivityModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-40 flex items-center justify-center bg-[#040E0C]/85 p-4 backdrop-blur-sm">
-      <div className="w-full max-w-2xl overflow-hidden rounded-xl border border-[#D4A853]/35 bg-[#0B2220] text-[#FAF6EE]">
+    <div className="fixed inset-0 z-40 flex items-center justify-center bg-[#040E0C]/85 p-3 backdrop-blur-sm sm:p-4">
+      <div className="flex max-h-[92vh] w-full max-w-2xl flex-col overflow-hidden rounded-xl border border-[#D4A853]/35 bg-[#0B2220] text-[#FAF6EE]">
         {/* Header */}
         <div className="flex items-start justify-between gap-4 border-b border-white/10 px-6 py-4">
           <div>
@@ -956,7 +984,7 @@ export const DsaActivityModal: React.FC<DsaActivityModalProps> = ({
         </div>
 
         {/* Interactive Activity Body */}
-        <div className="space-y-5 p-6">
+        <div className="space-y-5 overflow-y-auto p-5 sm:p-6">
           <p className="text-sm leading-relaxed text-[#F4F7FA]/90">{dsa.prompt}</p>
 
           <div className="rounded-lg border border-white/10 bg-[#071614]/65 p-5">{renderChallengeBody()}</div>

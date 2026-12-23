@@ -1,15 +1,37 @@
+import { doc, getDoc, setDoc } from 'firebase/firestore';
 import { SaveState } from '../types/game';
 import { computeEarnedBadgeIds, generateCertificateCode, normalizePlayerName } from '../data/badges';
+import { db } from '../lib/firebase';
 
-const STORAGE_KEY = 'sarlayash_carnival_2026_v1';
+const BASE_STORAGE_KEY = 'sarlayash_carnival_2026_v1';
 
-export function createDefaultSaveState(): SaveState {
+function storageKey(uid?: string): string {
+  return uid ? `${BASE_STORAGE_KEY}_${uid}` : BASE_STORAGE_KEY;
+}
+
+export function getEarnedWheelSpins(save: SaveState): number {
+  const completedCount = Object.values(save.completedLevels).filter((l) => l.completed).length;
+  // Earn a bonus wheel spin after completing 5, 10, and 15 levels!
+  let earned = 0;
+  if (completedCount >= 5) earned += 1;
+  if (completedCount >= 10) earned += 1;
+  if (completedCount >= 15) earned += 1;
+  return earned;
+}
+
+export function getAvailableWheelSpins(save: SaveState): number {
+  return Math.max(0, getEarnedWheelSpins(save) - (save.bonusWheelSpinsUsed ?? 0));
+}
+
+export function createDefaultSaveState(uid?: string, email?: string, displayName?: string): SaveState {
   const isTouch =
     typeof window !== 'undefined' &&
-    (window.matchMedia?.('(pointer: coarse)').matches || 'ontouchstart' in window || navigator.maxTouchPoints > 0);
+    (window.matchMedia?.('(pointer: coarse)').matches ||
+      'ontouchstart' in window ||
+      navigator.maxTouchPoints > 0);
   return {
     version: 1,
-    playerName: 'Carnival Explorer',
+    playerName: normalizePlayerName(displayName ?? 'Carnival Explorer'),
     unlockedLevel: 1,
     totalScore: 0,
     totalGifts: 0,
@@ -22,63 +44,149 @@ export function createDefaultSaveState(): SaveState {
     certificateIssuedAt: null,
     certificateCode: null,
     lastPlayedLevel: 1,
+    completedTriviaLevels: [],
+    bonusWheelSpinsUsed: 0,
+    bonusWheelPoints: 0,
+    bonusPrizes: [],
+    googleUid: uid,
+    googleEmail: email,
   };
 }
 
-export function loadSaveState(): SaveState {
-  if (typeof window === 'undefined') return createDefaultSaveState();
-  try {
-    const raw = window.localStorage.getItem(STORAGE_KEY);
-    if (!raw) return createDefaultSaveState();
-    const parsed = JSON.parse(raw) as Partial<SaveState>;
-    const defaults = createDefaultSaveState();
-    const merged: SaveState = {
-      ...defaults,
-      ...parsed,
-      playerName: normalizePlayerName(parsed.playerName ?? defaults.playerName),
-      completedLevels: parsed.completedLevels ?? {},
-      earnedBadgeIds: Array.isArray(parsed.earnedBadgeIds) ? parsed.earnedBadgeIds : [],
-    };
-    const completedCount = Object.values(merged.completedLevels).filter((l) => l.completed).length;
-    merged.unlockedLevel = Math.min(
-      15,
-      Math.max(1, merged.unlockedLevel || 1, Math.min(15, completedCount + 1))
-    );
-    merged.lastPlayedLevel = Math.min(
-      merged.unlockedLevel,
-      Math.max(1, merged.lastPlayedLevel || 1)
-    );
-    merged.earnedBadgeIds = computeEarnedBadgeIds(completedCount);
-    if (completedCount >= 1) {
-      merged.certificateCode = generateCertificateCode(merged.playerName, completedCount, merged.totalScore);
-      if (!merged.certificateIssuedAt) {
-        merged.certificateIssuedAt = new Date().toISOString();
-      }
+function normalizeLoadedSave(parsed: Partial<SaveState>, defaults: SaveState): SaveState {
+  const completedTriviaLevels = Array.isArray(parsed.completedTriviaLevels)
+    ? Array.from(new Set(parsed.completedTriviaLevels.filter((n) => typeof n === 'number' && n >= 1 && n <= 15)))
+    : [];
+  const merged: SaveState = {
+    ...defaults,
+    ...parsed,
+    playerName: normalizePlayerName(parsed.playerName ?? defaults.playerName),
+    completedLevels: parsed.completedLevels ?? {},
+    earnedBadgeIds: Array.isArray(parsed.earnedBadgeIds) ? parsed.earnedBadgeIds : [],
+    completedTriviaLevels,
+    bonusWheelSpinsUsed: Math.max(0, Number(parsed.bonusWheelSpinsUsed ?? 0) || 0),
+    bonusWheelPoints: Math.max(0, Number(parsed.bonusWheelPoints ?? 0) || 0),
+    bonusPrizes: Array.isArray(parsed.bonusPrizes) ? parsed.bonusPrizes.slice(0, 12) : [],
+  };
+  const completedCount = Object.values(merged.completedLevels).filter((l) => l.completed).length;
+  merged.unlockedLevel = Math.min(
+    15,
+    Math.max(1, merged.unlockedLevel || 1, Math.min(15, completedCount + 1))
+  );
+  merged.lastPlayedLevel = Math.min(
+    merged.unlockedLevel,
+    Math.max(1, merged.lastPlayedLevel || 1)
+  );
+  const levelScore = Object.values(merged.completedLevels).reduce((sum, l) => sum + (l.bestScore || 0), 0);
+  const triviaScore = completedTriviaLevels.length * 150;
+  merged.totalScore = Math.max(merged.totalScore || 0, levelScore + triviaScore + (merged.bonusWheelPoints ?? 0));
+  merged.earnedBadgeIds = computeEarnedBadgeIds(completedCount);
+  if (completedCount >= 1) {
+    merged.certificateCode = generateCertificateCode(merged.playerName, completedCount, merged.totalScore);
+    if (!merged.certificateIssuedAt) {
+      merged.certificateIssuedAt = new Date().toISOString();
     }
-    return merged;
-  } catch {
-    return createDefaultSaveState();
   }
+  return merged;
 }
 
-export function persistSaveState(state: SaveState): void {
-  if (typeof window === 'undefined') return;
+export function loadSaveState(uid?: string, email?: string, displayName?: string): SaveState {
+  const defaults = createDefaultSaveState(uid, email, displayName);
+  if (typeof window === 'undefined') return defaults;
   try {
-    window.localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+    const raw = window.localStorage.getItem(storageKey(uid));
+    if (!raw) return defaults;
+    const parsed = JSON.parse(raw) as Partial<SaveState>;
+    return normalizeLoadedSave(parsed, defaults);
   } catch {
-    // Ignore quota errors gracefully
+    return defaults;
   }
 }
 
-export function clearSaveState(): SaveState {
+export async function loadCloudSave(
+  uid: string,
+  email?: string,
+  displayName?: string
+): Promise<SaveState> {
+  const local = loadSaveState(uid, email, displayName);
+  try {
+    const snap = await getDoc(doc(db, 'players', uid));
+    if (!snap.exists()) {
+      return local;
+    }
+    const cloud = normalizeLoadedSave(snap.data() as Partial<SaveState>, local);
+    // Prefer whichever has more completed levels or higher score
+    const localDone = Object.values(local.completedLevels).filter((l) => l.completed).length;
+    const cloudDone = Object.values(cloud.completedLevels).filter((l) => l.completed).length;
+    const chosen =
+      cloudDone > localDone || (cloudDone === localDone && cloud.totalScore >= local.totalScore)
+        ? { ...cloud, googleUid: uid, googleEmail: email ?? cloud.googleEmail }
+        : { ...local, googleUid: uid, googleEmail: email ?? local.googleEmail };
+    persistSaveState(chosen, uid, false);
+    return chosen;
+  } catch {
+    // Firestore unavailable or rules not yet configured — fall back cleanly to local per-user save
+    return local;
+  }
+}
+
+export async function syncCloudSave(uid: string, state: SaveState): Promise<void> {
+  try {
+    await setDoc(
+      doc(db, 'players', uid),
+      {
+        version: state.version,
+        playerName: state.playerName,
+        googleEmail: state.googleEmail ?? '',
+        unlockedLevel: state.unlockedLevel,
+        totalScore: state.totalScore,
+        totalGifts: state.totalGifts,
+        totalGreetings: state.totalGreetings,
+        completedLevels: state.completedLevels,
+        earnedBadgeIds: state.earnedBadgeIds,
+        completedTriviaLevels: state.completedTriviaLevels ?? [],
+        bonusWheelSpinsUsed: state.bonusWheelSpinsUsed ?? 0,
+        bonusWheelPoints: state.bonusWheelPoints ?? 0,
+        bonusPrizes: state.bonusPrizes ?? [],
+        certificateIssuedAt: state.certificateIssuedAt,
+        certificateCode: state.certificateCode,
+        lastPlayedLevel: state.lastPlayedLevel,
+        updatedAt: new Date().toISOString(),
+      },
+      { merge: true }
+    );
+  } catch {
+    // Keep local save intact if Firestore write fails/offline
+  }
+}
+
+export function persistSaveState(state: SaveState, uid?: string, syncCloud = true): void {
+  const effectiveUid = uid ?? state.googleUid;
   if (typeof window !== 'undefined') {
     try {
-      window.localStorage.removeItem(STORAGE_KEY);
+      window.localStorage.setItem(storageKey(effectiveUid), JSON.stringify(state));
+    } catch {
+      // Ignore quota errors gracefully
+    }
+  }
+  if (syncCloud && effectiveUid) {
+    void syncCloudSave(effectiveUid, state);
+  }
+}
+
+export function clearSaveState(uid?: string, email?: string, displayName?: string): SaveState {
+  if (typeof window !== 'undefined') {
+    try {
+      window.localStorage.removeItem(storageKey(uid));
     } catch {
       // Ignore
     }
   }
-  return createDefaultSaveState();
+  const fresh = createDefaultSaveState(uid, email, displayName);
+  if (uid) {
+    void syncCloudSave(uid, fresh);
+  }
+  return fresh;
 }
 
 export function recordLevelCompletion(
@@ -108,7 +216,9 @@ export function recordLevelCompletion(
 
   const completedValues = Object.values(completedLevels);
   const completedCount = completedValues.filter((l) => l.completed).length;
-  const totalScore = completedValues.reduce((sum, l) => sum + l.bestScore, 0);
+  const levelScore = completedValues.reduce((sum, l) => sum + l.bestScore, 0);
+  const triviaScore = (prev.completedTriviaLevels?.length ?? 0) * 150;
+  const totalScore = levelScore + triviaScore + (prev.bonusWheelPoints ?? 0);
   const totalGifts = completedValues.reduce((sum, l) => sum + l.giftsCollected, 0);
   const unlockedLevel = Math.min(15, Math.max(prev.unlockedLevel, levelId + 1, completedCount + 1));
   const earnedBadgeIds = computeEarnedBadgeIds(completedCount);
@@ -126,6 +236,44 @@ export function recordLevelCompletion(
     certificateIssuedAt,
     certificateCode,
     lastPlayedLevel: Math.min(15, levelId + 1),
+  };
+  persistSaveState(next);
+  return next;
+}
+
+export function recordTriviaCompletion(prev: SaveState, levelId: number): SaveState {
+  const current = prev.completedTriviaLevels ?? [];
+  if (current.includes(levelId)) return prev;
+  const completedTriviaLevels = [...current, levelId].sort((a, b) => a - b);
+  const levelScore = Object.values(prev.completedLevels).reduce((sum, l) => sum + l.bestScore, 0);
+  const completedCount = Object.values(prev.completedLevels).filter((l) => l.completed).length;
+  const totalScore = levelScore + completedTriviaLevels.length * 150 + (prev.bonusWheelPoints ?? 0);
+  const next: SaveState = {
+    ...prev,
+    completedTriviaLevels,
+    totalScore,
+    certificateCode:
+      completedCount > 0 ? generateCertificateCode(prev.playerName, completedCount, totalScore) : prev.certificateCode,
+  };
+  persistSaveState(next);
+  return next;
+}
+
+export function recordBonusWheelSpin(prev: SaveState, prizeLabel: string, points: number): SaveState {
+  const bonusWheelSpinsUsed = (prev.bonusWheelSpinsUsed ?? 0) + 1;
+  const bonusWheelPoints = (prev.bonusWheelPoints ?? 0) + points;
+  const bonusPrizes = [prizeLabel, ...(prev.bonusPrizes ?? [])].slice(0, 10);
+  const levelScore = Object.values(prev.completedLevels).reduce((sum, l) => sum + l.bestScore, 0);
+  const completedCount = Object.values(prev.completedLevels).filter((l) => l.completed).length;
+  const totalScore = levelScore + (prev.completedTriviaLevels?.length ?? 0) * 150 + bonusWheelPoints;
+  const next: SaveState = {
+    ...prev,
+    bonusWheelSpinsUsed,
+    bonusWheelPoints,
+    bonusPrizes,
+    totalScore,
+    certificateCode:
+      completedCount > 0 ? generateCertificateCode(prev.playerName, completedCount, totalScore) : prev.certificateCode,
   };
   persistSaveState(next);
   return next;

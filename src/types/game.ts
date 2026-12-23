@@ -143,6 +143,12 @@ export interface SaveState {
   certificateIssuedAt: string | null;
   certificateCode: string | null;
   lastPlayedLevel: number;
+  completedTriviaLevels?: number[];
+  bonusWheelSpinsUsed?: number;
+  bonusWheelPoints?: number;
+  bonusPrizes?: string[];
+  googleUid?: string;
+  googleEmail?: string;
 }
 
 export interface BadgeDef {

@@ -62,6 +62,9 @@ export class VillageScene extends Phaser.Scene {
   private scrimGfx?: Phaser.GameObjects.Graphics;
   private storybookBg?: Phaser.GameObjects.Image;
   private moonContainer?: Phaser.GameObjects.Container;
+  private ferrisLights: Array<{ dot: Phaser.GameObjects.Arc; cx: number; cy: number; r: number; angle: number }> = [];
+  private smokeTimer = 0;
+  private chimneyCoords: Array<{ x: number; y: number }> = [];
   private garlandBulbs: Phaser.GameObjects.Arc[] = [];
   private speechBubble?: Phaser.GameObjects.Container;
   private speechHideTimer = 0;
@@ -155,6 +158,8 @@ export class VillageScene extends Phaser.Scene {
       this.npcEntities = [];
       this.garlandBulbs = [];
       this.platformColliders = [];
+      this.ferrisLights = [];
+      this.chimneyCoords = [];
     });
   }
 
@@ -270,6 +275,9 @@ export class VillageScene extends Phaser.Scene {
     this.npcEntities = [];
     this.garlandBulbs = [];
     this.platformColliders = [];
+    this.ferrisLights = [];
+    this.chimneyCoords = [];
+    this.smokeTimer = 0;
     this.flyingSleigh = undefined;
     this.speechBubble = undefined;
     this.auroraGraphics = undefined;
@@ -393,6 +401,27 @@ export class VillageScene extends Phaser.Scene {
               : 1;
       const img = this.add.image(p.x, p.y, texKey).setOrigin(0.5, 1).setDepth(depth);
       if (p.scale) img.setScale(p.scale);
+
+      // Animated rotating fairy lights on Ferris wheel
+      if (p.kind === 'ferris_wheel') {
+        const s = p.scale ?? 1;
+        const cx = p.x;
+        const cy = p.y - 130 * s;
+        const r = 74 * s;
+        for (let i = 0; i < 12; i++) {
+          const angle = (Math.PI * 2 * i) / 12;
+          const dot = this.add
+            .circle(cx + Math.cos(angle) * r, cy + Math.sin(angle) * r, 4 * s, i % 2 === 0 ? 0xf6d483 : 0xfaf6ee, 0.92)
+            .setDepth(1);
+          this.ferrisLights.push({ dot, cx, cy, r, angle });
+        }
+      }
+
+      // Track cottage chimney coordinates for gentle rising smoke puffs
+      if (p.kind === 'cottage_warm' || p.kind === 'cottage_pine') {
+        const s = p.scale ?? 1;
+        this.chimneyCoords.push({ x: p.x + 47 * s, y: p.y - 150 * s });
+      }
     }
 
     // 6. Elevated one-way platforms & moving snow lifts with grounded supports / rails
@@ -685,6 +714,42 @@ export class VillageScene extends Phaser.Scene {
     this.speechHideTimer = 4.6;
   }
 
+  private spawnFloatingText(x: number, y: number, text: string, color = '#F6D483'): void {
+    const label = this.add
+      .text(x, y, text, {
+        fontFamily: '"IBM Plex Mono", ui-monospace, monospace',
+        fontSize: '14px',
+        fontStyle: 'bold',
+        color,
+        stroke: '#071614',
+        strokeThickness: 3,
+      })
+      .setOrigin(0.5, 0.5)
+      .setDepth(14);
+    this.tweens.add({
+      targets: label,
+      y: y - 42,
+      alpha: 0,
+      scale: 1.15,
+      duration: 780,
+      ease: 'Cubic.easeOut',
+      onComplete: () => label.destroy(),
+    });
+  }
+
+  private spawnJumpRing(x: number, y: number, tint = 0xf6d483): void {
+    const ring = this.add.ellipse(x, y, 22, 8, tint, 0.65).setDepth(5);
+    this.tweens.add({
+      targets: ring,
+      scaleX: 2.8,
+      scaleY: 1.9,
+      alpha: 0,
+      duration: 360,
+      ease: 'Quad.easeOut',
+      onComplete: () => ring.destroy(),
+    });
+  }
+
   private spawnSparkleBurst(x: number, y: number, tint: number, count = 12): void {
     for (let i = 0; i < count; i++) {
       const p = this.add.circle(x, y, 2.4 + Math.random() * 2.4, tint, 0.95).setDepth(12);
@@ -713,6 +778,33 @@ export class VillageScene extends Phaser.Scene {
 
     for (let i = 0; i < this.garlandBulbs.length; i++) {
       this.garlandBulbs[i].setAlpha(0.62 + 0.38 * Math.sin(time * 0.003 + i * 0.9));
+    }
+
+    // Orbit Ferris wheel glowing carnival rim lights
+    for (let i = 0; i < this.ferrisLights.length; i++) {
+      const fl = this.ferrisLights[i];
+      const a = fl.angle + time * 0.00045;
+      fl.dot.setPosition(fl.cx + Math.cos(a) * fl.r, fl.cy + Math.sin(a) * fl.r);
+      fl.dot.setAlpha(0.6 + 0.4 * Math.sin(time * 0.004 + i));
+    }
+
+    // Cozy drifting smoke puffs from cottage chimneys
+    this.smokeTimer += dt;
+    if (this.smokeTimer >= 0.95 && this.chimneyCoords.length > 0) {
+      this.smokeTimer = 0;
+      for (const ch of this.chimneyCoords) {
+        const puff = this.add.circle(ch.x, ch.y, 4.5, 0xf4f7fa, 0.35).setDepth(1);
+        this.tweens.add({
+          targets: puff,
+          x: ch.x + 18 + Math.random() * 14,
+          y: ch.y - 46 - Math.random() * 18,
+          scale: 2.4,
+          alpha: 0,
+          duration: 2100,
+          ease: 'Sine.easeOut',
+          onComplete: () => puff.destroy(),
+        });
+      }
     }
 
     if (gameBridge.paused) {
@@ -774,6 +866,12 @@ export class VillageScene extends Phaser.Scene {
           col.sprite.y,
           col.isStar ? 0xf6d483 : 0xdc2626,
           col.isStar ? 18 : 11
+        );
+        this.spawnFloatingText(
+          col.sprite.x,
+          col.sprite.y - 16,
+          `+${col.points}`,
+          col.isStar ? '#F6D483' : '#FAF6EE'
         );
         col.sprite.destroy();
         col.halo.destroy();
@@ -869,6 +967,15 @@ export class VillageScene extends Phaser.Scene {
       if (!this.wasOnGround) {
         audioEngine.playLand();
         this.spawnSparkleBurst(this.player.x, body.bottom, 0xf4f7fa, 6);
+        this.tweens.killTweensOf(this.player);
+        this.player.setScale(1.16, 0.85);
+        this.tweens.add({
+          targets: this.player,
+          scaleX: 1,
+          scaleY: 1,
+          duration: 160,
+          ease: 'Back.easeOut',
+        });
       }
       this.coyoteTimer = 0.16;
       this.airJumpsRemaining = 1;
@@ -939,12 +1046,19 @@ export class VillageScene extends Phaser.Scene {
         this.coyoteTimer = 0;
         audioEngine.playJump(false);
         this.spawnSparkleBurst(this.player.x, body.bottom, 0xf4f7fa, 7);
+        this.tweens.killTweensOf(this.player);
+        this.player.setScale(0.86, 1.15);
+        this.tweens.add({ targets: this.player, scaleX: 1, scaleY: 1, duration: 190, ease: 'Sine.easeOut' });
       } else if (this.airJumpsRemaining > 0) {
         body.setVelocityY(-515);
         this.jumpBufferTimer = 0;
         this.airJumpsRemaining -= 1;
         audioEngine.playJump(true);
         this.spawnSparkleBurst(this.player.x, body.bottom, 0xf6d483, 10);
+        this.spawnJumpRing(this.player.x, body.bottom, 0xf6d483);
+        this.tweens.killTweensOf(this.player);
+        this.player.setScale(0.84, 1.18);
+        this.tweens.add({ targets: this.player, scaleX: 1, scaleY: 1, duration: 190, ease: 'Sine.easeOut' });
       }
     }
 
@@ -1067,6 +1181,7 @@ export class VillageScene extends Phaser.Scene {
         this.greetingsCount += 1;
         this.score += 50;
         this.spawnSparkleBurst(npc.sprite.x, npc.sprite.y - 44, 0xf6d483, 8);
+        this.spawnFloatingText(npc.sprite.x, npc.sprite.y - 68, '+50', '#68E3B0');
       }
       this.showSpeechBubble(npc.sprite.x, npc.sprite.y, npc.def.name, npc.def.greeting);
       this.emitHud(true);
