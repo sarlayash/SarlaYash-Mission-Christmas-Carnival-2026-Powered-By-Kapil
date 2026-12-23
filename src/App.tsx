@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   Award,
+  BookOpen,
   Gamepad2,
   Gift,
   Home,
@@ -14,6 +15,7 @@ import {
 } from 'lucide-react';
 import { AwardsModal } from './components/AwardsModal';
 import { DsaActivityModal } from './components/DsaActivityModal';
+import { IntroVideoModal } from './components/IntroVideoModal';
 import { LevelSelectModal } from './components/LevelSelectModal';
 import { MobileControls } from './components/MobileControls';
 import { PhaserCanvas } from './components/PhaserCanvas';
@@ -53,6 +55,7 @@ export default function App() {
   const [hud, setHud] = useState<HudSnapshot>(INITIAL_HUD);
   const [showLevelSelect, setShowLevelSelect] = useState(false);
   const [showAwards, setShowAwards] = useState(false);
+  const [introModal, setIntroModal] = useState<'video' | 'instructions' | null>(null);
   const [lastClearSummary, setLastClearSummary] = useState<{
     score: number;
     gifts: number;
@@ -73,12 +76,12 @@ export default function App() {
 
   // Pause Phaser scene while overlays or title menu are open
   useEffect(() => {
-    const isPlaying = screen === 'PLAYING' && !showLevelSelect && !showAwards;
+    const isPlaying = screen === 'PLAYING' && !showLevelSelect && !showAwards && !introModal;
     gameBridge.paused = !isPlaying;
     if (!isPlaying) {
       gameBridge.resetInput();
     }
-  }, [screen, showLevelSelect, showAwards]);
+  }, [screen, showLevelSelect, showAwards, introModal]);
 
   const finalizeLevel = useCallback(
     (levelId: number, dsaBonus = 0) => {
@@ -243,6 +246,20 @@ export default function App() {
             <nav className="hidden items-center gap-6 text-sm font-medium text-[#FAF6EE]/85 sm:flex">
               <button
                 type="button"
+                onClick={() => setIntroModal('video')}
+                className="whitespace-nowrap shrink-0 transition-colors hover:text-[#E6BF6A]"
+              >
+                Intro Video
+              </button>
+              <button
+                type="button"
+                onClick={() => setIntroModal('instructions')}
+                className="whitespace-nowrap shrink-0 transition-colors hover:text-[#E6BF6A]"
+              >
+                Instructions
+              </button>
+              <button
+                type="button"
                 onClick={() => setShowLevelSelect(true)}
                 className="whitespace-nowrap shrink-0 transition-colors hover:text-[#E6BF6A]"
               >
@@ -297,6 +314,14 @@ export default function App() {
               </button>
               <button
                 type="button"
+                onClick={() => setIntroModal('video')}
+                className="inline-flex items-center gap-2 whitespace-nowrap shrink-0 rounded-md border border-white/25 bg-[#091B18]/75 px-5 py-3 text-sm font-medium text-[#FAF6EE] backdrop-blur-sm transition-colors hover:bg-[#133A34]"
+              >
+                <BookOpen className="h-4 w-4 text-[#E6BF6A]" />
+                2-Min Intro & Guide
+              </button>
+              <button
+                type="button"
                 onClick={() => setShowLevelSelect(true)}
                 className="inline-flex items-center gap-2 whitespace-nowrap shrink-0 rounded-md border border-white/25 bg-[#091B18]/75 px-5 py-3 text-sm font-medium text-[#FAF6EE] backdrop-blur-sm transition-colors hover:bg-[#133A34]"
               >
@@ -348,6 +373,15 @@ export default function App() {
 
           {/* Right: Compact Functional Toolbar */}
           <div className="pointer-events-auto flex items-center gap-1.5 rounded-lg border border-white/15 bg-[#091B18]/85 p-1.5 backdrop-blur-sm">
+            <button
+              type="button"
+              onClick={() => setIntroModal('instructions')}
+              aria-label="Open intro video and instructions"
+              title="Intro Video & Guide"
+              className="rounded-md p-2 text-[#FAF6EE]/85 hover:bg-white/10 hover:text-[#E6BF6A]"
+            >
+              <BookOpen className="h-4 w-4" />
+            </button>
             <button
               type="button"
               onClick={() => setShowLevelSelect(true)}
@@ -457,7 +491,7 @@ export default function App() {
 
       {/* Mobile Touch Controls */}
       <MobileControls
-        visible={screen === 'PLAYING' && !showLevelSelect && !showAwards && save.showTouchControls}
+        visible={screen === 'PLAYING' && !showLevelSelect && !showAwards && !introModal && save.showTouchControls}
         canInteract={Boolean(hud.nearbyPrompt)}
       />
 
@@ -477,6 +511,14 @@ export default function App() {
               >
                 <Play className="h-4 w-4 fill-current" />
                 Resume
+              </button>
+              <button
+                type="button"
+                onClick={() => setIntroModal('video')}
+                className="flex w-full items-center justify-center gap-2 rounded-md border border-white/15 bg-[#091B18] py-2.5 text-sm font-medium text-[#FAF6EE] hover:bg-[#133A34]"
+              >
+                <BookOpen className="h-4 w-4 text-[#E6BF6A]" />
+                Intro Video & Instructions
               </button>
               <button
                 type="button"
@@ -548,6 +590,18 @@ export default function App() {
           save={save}
           onUpdateName={updatePlayerName}
           onClose={() => setShowAwards(false)}
+        />
+      )}
+
+      {/* 120-SECOND ENGLISH VOICE INTRO VIDEO & INSTRUCTIONS PAGE */}
+      {introModal && (
+        <IntroVideoModal
+          initialTab={introModal}
+          onStartGame={() => {
+            setIntroModal(null);
+            startLevel(save.lastPlayedLevel || 1);
+          }}
+          onClose={() => setIntroModal(null)}
         />
       )}
 
