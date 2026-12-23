@@ -28,7 +28,7 @@ export const VictoryBanner: React.FC<VictoryBannerProps> = ({
       <div className="w-full max-w-2xl overflow-hidden rounded-xl border border-[#D4A853]/45 bg-[#0B2220] text-[#FAF6EE]">
         <div className="relative h-48 w-full overflow-hidden bg-[#0F2F2B] sm:h-56">
           <img
-            src="/src/assets/images/carnival_sleigh_banner_1798042483762.jpg"
+            src={`${import.meta.env.BASE_URL}src/assets/images/carnival_sleigh_banner_1798042483762.jpg`}
             alt="Santa flying sleigh over the snowy Christmas carnival village"
             referrerPolicy="no-referrer"
             className="h-full w-full object-cover"

@@ -83,7 +83,10 @@ export class VillageScene extends Phaser.Scene {
   public preload(): void {
     // Generated storybook backdrop (served from /src/assets/images/...)
     if (!this.textures.exists('storybook_bg')) {
-      this.load.image('storybook_bg', '/src/assets/images/carnival_village_bg_1798042483524.jpg');
+      this.load.image(
+        'storybook_bg',
+        `${import.meta.env.BASE_URL}src/assets/images/carnival_village_bg_1798042483524.jpg`
+      );
     }
   }
 

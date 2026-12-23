@@ -228,7 +228,7 @@ export default function App() {
         <div className="fixed inset-0 z-30 flex flex-col justify-between overflow-y-auto">
           {/* Generated Storybook Village Backdrop */}
           <img
-            src="/src/assets/images/carnival_village_bg_1798042483524.jpg"
+            src={`${import.meta.env.BASE_URL}src/assets/images/carnival_village_bg_1798042483524.jpg`}
             alt="SarlaYash Mission Christmas Carnival 2026 snowy village"
             referrerPolicy="no-referrer"
             className="pointer-events-none fixed inset-0 h-full w-full object-cover"
