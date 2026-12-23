@@ -95,6 +95,7 @@ export class VillageScene extends Phaser.Scene {
     this.createPlayerAnims();
 
     if (this.input.keyboard) {
+      this.input.keyboard.disableGlobalCapture();
       this.cursors = this.input.keyboard.createCursorKeys();
       this.keyA = this.input.keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.A);
       this.keyD = this.input.keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.D);
@@ -489,7 +490,8 @@ export class VillageScene extends Phaser.Scene {
       10
     );
 
-    this.speechBubble = this.add.container(x, y - 115, [bg, wrapText]).setDepth(15);
+    const clampedX = Phaser.Math.Clamp(x, 155, this.level.worldWidth - 155);
+    this.speechBubble = this.add.container(clampedX, y - 115, [bg, wrapText]).setDepth(15);
     this.speechHideTimer = 4.6;
   }
 
@@ -525,7 +527,16 @@ export class VillageScene extends Phaser.Scene {
     }
 
     if (gameBridge.paused) {
+      if (this.input.keyboard && this.input.keyboard.enabled) {
+        this.input.keyboard.enabled = false;
+      }
       return;
+    }
+    if (this.input.keyboard && !this.input.keyboard.enabled) {
+      const tag = document.activeElement?.tagName;
+      if (tag !== 'INPUT' && tag !== 'TEXTAREA' && tag !== 'SELECT') {
+        this.input.keyboard.enabled = true;
+      }
     }
 
     this.elapsedSec += dt;
@@ -535,9 +546,10 @@ export class VillageScene extends Phaser.Scene {
       mp.prevX = mp.sprite.x;
       const nextX = mp.baseX + Math.sin(time * 0.001 * mp.moveSpeed + mp.phase) * mp.moveRange;
       mp.sprite.setX(nextX);
+      const mBody = mp.sprite.body as Phaser.Physics.Arcade.Body;
+      mBody.updateFromGameObject();
       const dx = nextX - mp.prevX;
       const pBody = this.player.body as Phaser.Physics.Arcade.Body;
-      const mBody = mp.sprite.body as Phaser.Physics.Arcade.Body;
       const standingOn =
         pBody.blocked.down &&
         Math.abs(pBody.bottom - mBody.top) < 10 &&
@@ -650,15 +662,16 @@ export class VillageScene extends Phaser.Scene {
     if (onGround) this.coyoteTimer = 0.12;
     else this.coyoteTimer = Math.max(0, this.coyoteTimer - dt);
 
-    const kbLeft = this.cursors?.left.isDown || this.keyA?.isDown;
-    const kbRight = this.cursors?.right.isDown || this.keyD?.isDown;
+    const kbLeft = Boolean(this.cursors?.left.isDown || this.keyA?.isDown);
+    const kbRight = Boolean(this.cursors?.right.isDown || this.keyD?.isDown);
     const moveLeft = Boolean(kbLeft || gameBridge.input.left);
     const moveRight = Boolean(kbRight || gameBridge.input.right);
 
-    const kbJumpJust =
-      Phaser.Input.Keyboard.JustDown(this.cursors.up) ||
-      Phaser.Input.Keyboard.JustDown(this.keyW) ||
-      Phaser.Input.Keyboard.JustDown(this.keySpace);
+    const kbJumpJust = Boolean(
+      (this.cursors && Phaser.Input.Keyboard.JustDown(this.cursors.up)) ||
+      (this.keyW && Phaser.Input.Keyboard.JustDown(this.keyW)) ||
+      (this.keySpace && Phaser.Input.Keyboard.JustDown(this.keySpace))
+    );
     const kbJumpHeld = Boolean(this.cursors?.up.isDown || this.keyW?.isDown || this.keySpace?.isDown);
 
     if (kbJumpJust || gameBridge.input.jumpPressed) {
@@ -758,10 +771,11 @@ export class VillageScene extends Phaser.Scene {
   }
 
   private handleNearbyInteraction(): void {
-    const interactJust =
-      Phaser.Input.Keyboard.JustDown(this.keyE) ||
-      Phaser.Input.Keyboard.JustDown(this.keyEnter) ||
-      gameBridge.input.interactPressed;
+    const interactJust = Boolean(
+      (this.keyE && Phaser.Input.Keyboard.JustDown(this.keyE)) ||
+      (this.keyEnter && Phaser.Input.Keyboard.JustDown(this.keyEnter)) ||
+      gameBridge.input.interactPressed
+    );
     if (!interactJust) return;
     gameBridge.input.interactPressed = false;
     audioEngine.unlock();

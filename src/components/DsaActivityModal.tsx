@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Check, HelpCircle, RotateCcw, X } from 'lucide-react';
 import { DsaChallengeConfig } from '../types/game';
 import { audioEngine } from '../game/audio';
@@ -46,13 +46,26 @@ export const DsaActivityModal: React.FC<DsaActivityModalProps> = ({
   const [bfsPath, setBfsPath] = useState<string[]>(['0,0']);
   const [heapRemaining, setHeapRemaining] = useState<number[]>([...dsa.values]);
   const [heapLoaded, setHeapLoaded] = useState<number[]>([]);
+  const solveTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (solveTimerRef.current !== null) {
+        window.clearTimeout(solveTimerRef.current);
+      }
+    };
+  }, []);
 
   const complete = (msg: string) => {
+    if (solveTimerRef.current !== null) {
+      window.clearTimeout(solveTimerRef.current);
+    }
     setSolved(true);
     setFeedback({ kind: 'ok', text: msg });
     audioEngine.playSuccess();
     const bonus = Math.max(150, 450 - attempts * 35);
-    window.setTimeout(() => {
+    solveTimerRef.current = window.setTimeout(() => {
+      solveTimerRef.current = null;
       onSolved(bonus);
     }, 650);
   };
@@ -64,6 +77,10 @@ export const DsaActivityModal: React.FC<DsaActivityModalProps> = ({
   };
 
   const resetAll = () => {
+    if (solveTimerRef.current !== null) {
+      window.clearTimeout(solveTimerRef.current);
+      solveTimerRef.current = null;
+    }
     setFeedback({ kind: 'idle', text: '' });
     setAttempts(0);
     setSolved(false);
@@ -823,6 +840,24 @@ export const DsaActivityModal: React.FC<DsaActivityModalProps> = ({
                             complete(`Shortest BFS path reached Santa’s Cottage in ${next.length - 1} steps!`);
                           } else {
                             nudge('You reached Santa, try resetting for a shorter route (≤ 7 hops).');
+                          }
+                        } else {
+                          const hasMove = [
+                            [r - 1, c],
+                            [r + 1, c],
+                            [r, c - 1],
+                            [r, c + 1],
+                          ].some(
+                            ([nr, nc]) =>
+                              nr >= 0 &&
+                              nr < 4 &&
+                              nc >= 0 &&
+                              nc < 5 &&
+                              !bfsWalls.has(`${nr},${nc}`) &&
+                              !next.includes(`${nr},${nc}`)
+                          );
+                          if (!hasMove) {
+                            nudge('No open tiles left from here — tap Reset to trace a shorter BFS route.');
                           }
                         }
                       }}

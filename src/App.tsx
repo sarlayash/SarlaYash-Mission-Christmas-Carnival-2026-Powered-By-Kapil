@@ -9,6 +9,7 @@ import {
   Music,
   Pause,
   Play,
+  QrCode,
   RotateCcw,
   Volume2,
   VolumeX,
@@ -20,6 +21,7 @@ import { LevelSelectModal } from './components/LevelSelectModal';
 import { MobileControls } from './components/MobileControls';
 import { PhaserCanvas } from './components/PhaserCanvas';
 import { OfflineIndicator, PWAInstallButton } from './components/PWAInstallButton';
+import { HomeQrCard, QrScanModal } from './components/QrScanModal';
 import { VictoryBanner } from './components/VictoryBanner';
 import { generateCertificateCode, normalizePlayerName } from './data/badges';
 import { getLevelById } from './data/levels';
@@ -56,6 +58,25 @@ export default function App() {
   const [showLevelSelect, setShowLevelSelect] = useState(false);
   const [showAwards, setShowAwards] = useState(false);
   const [introModal, setIntroModal] = useState<'video' | 'instructions' | null>(null);
+  const [showQrModal, setShowQrModal] = useState(false);
+
+  // Support deep-link QR codes like ?level=3
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const rawLevel = params.get('level');
+    if (rawLevel) {
+      const parsed = parseInt(rawLevel, 10);
+      if (!Number.isNaN(parsed) && parsed >= 1 && parsed <= 15) {
+        if (parsed <= save.unlockedLevel) {
+          setActiveLevelId(parsed);
+          setScreen('PLAYING');
+          gameBridge.loadLevel(parsed);
+        } else {
+          setShowLevelSelect(true);
+        }
+      }
+    }
+  }, []);
   const [lastClearSummary, setLastClearSummary] = useState<{
     score: number;
     gifts: number;
@@ -76,12 +97,13 @@ export default function App() {
 
   // Pause Phaser scene while overlays or title menu are open
   useEffect(() => {
-    const isPlaying = screen === 'PLAYING' && !showLevelSelect && !showAwards && !introModal;
+    const isPlaying =
+      screen === 'PLAYING' && !showLevelSelect && !showAwards && !introModal && !showQrModal;
     gameBridge.paused = !isPlaying;
     if (!isPlaying) {
       gameBridge.resetInput();
     }
-  }, [screen, showLevelSelect, showAwards, introModal]);
+  }, [screen, showLevelSelect, showAwards, introModal, showQrModal]);
 
   const finalizeLevel = useCallback(
     (levelId: number, dsaBonus = 0) => {
@@ -274,6 +296,13 @@ export default function App() {
               </button>
               <button
                 type="button"
+                onClick={() => setShowQrModal(true)}
+                className="whitespace-nowrap shrink-0 transition-colors hover:text-[#E6BF6A]"
+              >
+                QR Scan
+              </button>
+              <button
+                type="button"
                 onClick={toggleSound}
                 className="whitespace-nowrap shrink-0 transition-colors hover:text-[#E6BF6A]"
               >
@@ -285,8 +314,9 @@ export default function App() {
             </div>
           </header>
 
-          {/* Hero Focal Anchor */}
-          <main className="relative z-10 mx-auto flex w-full max-w-4xl flex-col items-start px-6 pb-14 sm:px-10 sm:pb-20">
+          {/* Hero Focal Anchor + Scannable Home QR Card */}
+          <main className="relative z-10 mx-auto flex w-full max-w-6xl items-end justify-between gap-8 px-6 pb-14 sm:px-10 sm:pb-20">
+            <div className="flex max-w-2xl flex-col items-start">
             <p className="text-xs font-medium text-[#E6BF6A]">
               <span>Powered by Kapil</span>
               <span className="mx-2" aria-hidden="true">·</span>
@@ -336,6 +366,14 @@ export default function App() {
                 <Award className="h-4 w-4 text-[#E6BF6A]" />
                 Badges & Certificate
               </button>
+              <button
+                type="button"
+                onClick={() => setShowQrModal(true)}
+                className="inline-flex items-center gap-2 whitespace-nowrap shrink-0 rounded-md border border-white/25 bg-[#091B18]/75 px-5 py-3 text-sm font-medium text-[#FAF6EE] backdrop-blur-sm transition-colors hover:bg-[#133A34]"
+              >
+                <QrCode className="h-4 w-4 text-[#E6BF6A]" />
+                QR Scan
+              </button>
             </div>
 
             <div className="mt-8 flex flex-wrap items-center gap-x-5 gap-y-2 border-t border-white/15 pt-4 text-xs text-[#F4F7FA]/75">
@@ -344,6 +382,9 @@ export default function App() {
               <span>Interact: E / Enter</span>
               <span className="font-mono-num text-[#E6BF6A]">Total Score: {save.totalScore.toLocaleString()}</span>
             </div>
+            </div>
+
+            <HomeQrCard onOpenModal={() => setShowQrModal(true)} />
           </main>
         </div>
       )}
@@ -491,7 +532,14 @@ export default function App() {
 
       {/* Mobile Touch Controls */}
       <MobileControls
-        visible={screen === 'PLAYING' && !showLevelSelect && !showAwards && !introModal && save.showTouchControls}
+        visible={
+          screen === 'PLAYING' &&
+          !showLevelSelect &&
+          !showAwards &&
+          !introModal &&
+          !showQrModal &&
+          save.showTouchControls
+        }
         canInteract={Boolean(hud.nearbyPrompt)}
       />
 
@@ -602,6 +650,24 @@ export default function App() {
             startLevel(save.lastPlayedLevel || 1);
           }}
           onClose={() => setIntroModal(null)}
+        />
+      )}
+
+      {/* QR SCAN & SHARE MODAL */}
+      {showQrModal && (
+        <QrScanModal
+          save={save}
+          activeLevelId={activeLevelId}
+          initialTab="scan"
+          onOpenLevel={(lvl) => {
+            setShowQrModal(false);
+            if (lvl <= save.unlockedLevel) {
+              startLevel(lvl);
+            } else {
+              setShowLevelSelect(true);
+            }
+          }}
+          onClose={() => setShowQrModal(false)}
         />
       )}
 
