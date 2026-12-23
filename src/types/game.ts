@@ -173,4 +173,9 @@ export interface HudSnapshot {
   } | null;
   toastText: string | null;
   playerState: 'idle' | 'walk' | 'jump' | 'fall' | 'cheer';
+  guideTarget?: {
+    label: string;
+    direction: 'left' | 'right';
+    ready: boolean;
+  } | null;
 }

@@ -83,7 +83,7 @@ export const MobileControls: React.FC<MobileControlsProps> = ({ visible, canInte
 
         <button
           type="button"
-          aria-label="Jump"
+          aria-label="Jump (tap twice for double jump)"
           onPointerDown={(e) => {
             stop(e);
             audioEngine.unlock();
@@ -95,9 +95,10 @@ export const MobileControls: React.FC<MobileControlsProps> = ({ visible, canInte
           }}
           onPointerLeave={() => gameBridge.setJump(false)}
           onPointerCancel={() => gameBridge.setJump(false)}
-          className="touch-control-btn flex h-16 w-16 items-center justify-center rounded-full border border-[#F6D483]/50 bg-[#B91C1C]/85 text-[#FAF6EE] backdrop-blur-sm active:scale-95 active:bg-[#991B1B]"
+          className="touch-control-btn flex h-16 w-16 flex-col items-center justify-center rounded-full border border-[#F6D483]/60 bg-[#B91C1C]/90 text-[#FAF6EE] backdrop-blur-sm active:scale-95 active:bg-[#991B1B]"
         >
-          <ArrowUp className="h-7 w-7" />
+          <ArrowUp className="h-6 w-6" />
+          <span className="font-mono-num text-[9px] font-bold leading-none text-[#F6D483]">×2</span>
         </button>
       </div>
     </div>

@@ -166,123 +166,263 @@ const DISTRICT_META = [
   { title: 'Sleigh Launch Summit', district: 'North Pole Arch', skyTop: '#081524', skyBottom: '#1D4449', auroraTint: 0x76f5c9, timeOfDay: 'starlight' as const, storyGoal: 'Load gifts by Max-Priority Queue and launch Santa’s Grand Sleigh!' },
 ];
 
+const CHILD_NAMES = ['Aarav', 'Diya', 'Kabir', 'Ananya', 'Leo', 'Maya', 'Rohan', 'Zara', 'Vihaan', 'Nisha', 'Arjun', 'Tara', 'Sia', 'Dev', 'Kian'];
+const REINDEER_NAMES = ['Rudolph', 'Dasher', 'Dancer', 'Prancer', 'Vixen', 'Comet', 'Cupid', 'Donner', 'Blitzen'];
+
+function buildArchetypeProps(archetype: number, id: number, worldWidth: number, g: number): PropDef[] {
+  const stallA: PropDef['kind'] = id % 2 === 0 ? 'stall_cocoa' : 'stall_bakery';
+  const stallB: PropDef['kind'] = id % 3 === 0 ? 'stall_candy' : 'stall_toys';
+  const cottageA: PropDef['kind'] = id % 2 === 0 ? 'cottage_pine' : 'cottage_warm';
+  const cottageB: PropDef['kind'] = id % 2 === 0 ? 'cottage_warm' : 'cottage_pine';
+
+  switch (archetype) {
+    case 0: // Courtyard Promenade (L1, L6, L11)
+      return [
+        { kind: 'arch_carnival', x: 125, y: g },
+        { kind: 'lamp', x: 375, y: g },
+        { kind: stallA, x: 540, y: g },
+        { kind: 'tree_decorated', x: 830, y: g, scale: 1.02 },
+        { kind: cottageA, x: 1130, y: g },
+        { kind: 'snowman', x: 1300, y: g },
+        { kind: 'ferris_wheel', x: 1520, y: g, scale: 0.96 },
+        { kind: stallB, x: 1790, y: g },
+        { kind: 'lamp', x: worldWidth - 460, y: g },
+        { kind: 'tree_decorated', x: worldWidth - 260, y: g, scale: 1.08 },
+        { kind: 'sleigh_parked', x: worldWidth - 135, y: g },
+      ];
+    case 1: // Market Rooftops (L2, L7, L12)
+      return [
+        { kind: 'arch_carnival', x: 125, y: g },
+        { kind: stallA, x: 470, y: g },
+        { kind: 'lamp', x: 640, y: g },
+        { kind: stallB, x: 820, y: g },
+        { kind: 'tree_pine', x: 1030, y: g, scale: 0.95 },
+        { kind: cottageB, x: 1270, y: g },
+        { kind: 'snowman', x: 1455, y: g },
+        { kind: id === 12 ? 'ferris_wheel' : 'stall_cocoa', x: 1680, y: g, scale: id === 12 ? 0.98 : 1 },
+        { kind: 'lamp', x: worldWidth - 465, y: g },
+        { kind: 'tree_decorated', x: worldWidth - 265, y: g, scale: 1.06 },
+        { kind: 'sleigh_parked', x: worldWidth - 135, y: g },
+      ];
+    case 2: // Alpine Switchback (L3, L8, L13)
+      return [
+        { kind: 'arch_carnival', x: 125, y: g },
+        { kind: 'tree_pine', x: 420, y: g, scale: 0.92 },
+        { kind: cottageA, x: 690, y: g },
+        { kind: 'lamp', x: 890, y: g },
+        { kind: 'tree_decorated', x: 1120, y: g, scale: 1.08 },
+        { kind: stallA, x: 1380, y: g },
+        { kind: 'snowman', x: 1560, y: g },
+        { kind: cottageB, x: 1790, y: g },
+        { kind: 'lamp', x: worldWidth - 455, y: g },
+        { kind: 'tree_decorated', x: worldWidth - 255, y: g, scale: 1.06 },
+        { kind: 'sleigh_parked', x: worldWidth - 135, y: g },
+      ];
+    case 3: // Village Hearth Walk (L4, L9, L14)
+      return [
+        { kind: 'arch_carnival', x: 125, y: g },
+        { kind: 'snowman', x: 390, y: g },
+        { kind: cottageB, x: 585, y: g },
+        { kind: 'lamp', x: 800, y: g },
+        { kind: stallA, x: 990, y: g },
+        { kind: 'tree_decorated', x: 1245, y: g, scale: 1.02 },
+        { kind: cottageA, x: 1530, y: g },
+        { kind: 'lamp', x: 1740, y: g },
+        { kind: stallB, x: 1920, y: g },
+        { kind: 'tree_decorated', x: worldWidth - 265, y: g, scale: 1.05 },
+        { kind: 'sleigh_parked', x: worldWidth - 135, y: g },
+      ];
+    default: // Summit Runway (L5, L10, L15 Grand Finale)
+      return [
+        { kind: 'arch_carnival', x: 125, y: g },
+        { kind: 'lamp', x: 380, y: g },
+        { kind: stallB, x: 550, y: g },
+        { kind: cottageA, x: 845, y: g },
+        { kind: 'tree_decorated', x: 1120, y: g, scale: 1.06 },
+        { kind: 'snowman', x: 1295, y: g },
+        { kind: 'ferris_wheel', x: 1535, y: g, scale: 1.0 },
+        { kind: stallA, x: 1815, y: g },
+        { kind: cottageB, x: 2090, y: g },
+        { kind: 'lamp', x: worldWidth - 465, y: g },
+        { kind: 'tree_decorated', x: worldWidth - 265, y: g, scale: 1.12 },
+        { kind: 'sleigh_parked', x: worldWidth - 135, y: g },
+      ];
+  }
+}
+
+function buildArchetypePlatforms(archetype: number, id: number): PlatformDef[] {
+  const speedBoost = 0.92 + (id % 4) * 0.14;
+  switch (archetype) {
+    case 0: // Courtyard Promenade — welcoming staircase, high canopy bridge, moving lift
+      return [
+        { x: 435, y: 472, w: 155, kind: 'wood' },
+        { x: 675, y: 368, w: 165, kind: 'snow_ledge' },
+        { x: 965, y: 325, w: 175, kind: 'wood' },
+        { x: 1275, y: 356, w: 165, kind: 'moving', moveRange: 80, moveSpeed: speedBoost },
+        { x: 1615, y: 318, w: 170, kind: 'snow_ledge' },
+        { x: 1860, y: 446, w: 150, kind: 'wood' },
+      ];
+    case 1: // Market Rooftops — rhythmic bazaar jumps & double-jump star skyway
+      return [
+        { x: 405, y: 468, w: 150, kind: 'wood' },
+        { x: 625, y: 360, w: 155, kind: 'roof' },
+        { x: 915, y: 318, w: 155, kind: 'snow_ledge' },
+        { x: 1185, y: 355, w: 160, kind: 'moving', moveRange: 75, moveSpeed: speedBoost },
+        { x: 1495, y: 325, w: 165, kind: 'roof' },
+        { x: 1785, y: 442, w: 155, kind: 'wood' },
+      ];
+    case 2: // Alpine Switchback — elevated ledges & smooth gondola crossing
+      return [
+        { x: 460, y: 470, w: 155, kind: 'snow_ledge' },
+        { x: 695, y: 356, w: 165, kind: 'roof' },
+        { x: 970, y: 316, w: 150, kind: 'snow_ledge' },
+        { x: 1265, y: 348, w: 170, kind: 'moving', moveRange: 90, moveSpeed: speedBoost },
+        { x: 1585, y: 316, w: 165, kind: 'snow_ledge' },
+        { x: 1865, y: 440, w: 155, kind: 'wood' },
+      ];
+    case 3: // Village Hearth Walk — wide courtyard bridges & dual moving snow lifts
+      return [
+        { x: 420, y: 470, w: 145, kind: 'wood' },
+        { x: 670, y: 352, w: 165, kind: 'roof' },
+        { x: 975, y: 365, w: 160, kind: 'moving', moveRange: 75, moveSpeed: speedBoost },
+        { x: 1280, y: 318, w: 165, kind: 'snow_ledge' },
+        { x: 1580, y: 352, w: 165, kind: 'moving', moveRange: 75, moveSpeed: speedBoost + 0.1 },
+        { x: 1895, y: 440, w: 160, kind: 'wood' },
+      ];
+    default: // Summit Runway — grand long climb with twin moving lifts & high star skyway
+      return [
+        { x: 430, y: 470, w: 155, kind: 'wood' },
+        { x: 680, y: 358, w: 165, kind: 'snow_ledge' },
+        { x: 970, y: 306, w: 165, kind: 'roof' },
+        { x: 1295, y: 356, w: 165, kind: 'moving', moveRange: 85, moveSpeed: speedBoost },
+        { x: 1610, y: 304, w: 170, kind: 'snow_ledge' },
+        { x: 1925, y: 352, w: 165, kind: 'moving', moveRange: 85, moveSpeed: speedBoost + 0.12 },
+        { x: 2210, y: 438, w: 155, kind: 'wood' },
+      ];
+  }
+}
+
 function buildLevelLayout(index: number): LevelConfig {
   const id = index + 1;
   const meta = DISTRICT_META[index];
   const dsa = DSA_CHALLENGES[index];
-  const worldWidth = id === 15 ? 2450 : 2050 + (id % 3) * 200;
-  const groundY = 580;
+  const archetype = index % 5;
+  const groundY = 590;
+  const worldWidth = archetype === 4 ? (id === 15 ? 2760 : 2640) : 2280 + (id % 2) * 80;
 
-  // Varied elevated wooden platforms, cottage roofs, and moving snow lifts
-  const platforms: PlatformDef[] = [
-    { x: 320, y: 465, w: 185, kind: 'wood' },
-    { x: 580, y: 390, w: 165, kind: id % 2 === 0 ? 'snow_ledge' : 'wood' },
-    { x: 860, y: 455, w: 190, kind: 'moving', moveRange: 80, moveSpeed: 1.0 + (id % 4) * 0.18 },
-    { x: 1170, y: 380, w: 175, kind: 'roof' },
-    { x: 1470, y: 460, w: 195, kind: id % 3 === 0 ? 'moving' : 'wood', moveRange: 65, moveSpeed: 1.1 },
-    { x: 1740, y: 395, w: 170, kind: 'snow_ledge' },
-  ];
-  if (worldWidth > 2200) {
-    platforms.push({ x: 2020, y: 450, w: 180, kind: 'wood' });
-  }
+  const props = buildArchetypeProps(archetype, id, worldWidth, groundY);
+  const platforms = buildArchetypePlatforms(archetype, id);
 
-  // Festive scenery: cottages, carnival stalls, decorated trees, Ferris wheel, sleigh, lamps, snowmen
-  const props: PropDef[] = [
-    { kind: 'arch_carnival', x: 170, y: groundY },
-    { kind: id % 2 === 0 ? 'stall_cocoa' : 'stall_bakery', x: 430, y: groundY },
-    { kind: 'tree_decorated', x: 640, y: groundY, scale: 1.05 },
-    { kind: 'lamp', x: 280, y: groundY },
-    { kind: 'lamp', x: 760, y: groundY },
-    { kind: 'cottage_warm', x: 960, y: groundY },
-    { kind: 'snowman', x: 1135, y: groundY },
-    { kind: id === 12 || id === 1 || id === 15 ? 'ferris_wheel' : 'tree_pine', x: 1320, y: groundY, scale: 1.0 },
-    { kind: 'stall_toys', x: 1490, y: groundY },
-    { kind: 'lamp', x: 1640, y: groundY },
-    { kind: id % 2 === 1 ? 'stall_candy' : 'cottage_pine', x: 1770, y: groundY },
-    { kind: 'tree_decorated', x: worldWidth - 360, y: groundY, scale: 1.15 },
-    { kind: 'sleigh_parked', x: worldWidth - 190, y: groundY },
-  ];
-
-  // Living characters: Santa, elves, children, families, reindeer, Rudolph, baker
+  // Open-air NPC cast with >= 180px horizontal spacing and clear of entrance arch & stalls
+  const childName = CHILD_NAMES[index % CHILD_NAMES.length];
+  const reindeerName = REINDEER_NAMES[index % REINDEER_NAMES.length];
   const npcs: NpcDef[] = [
     {
       id: `l${id}_santa`,
       kind: 'santa',
       name: 'Santa Claus',
-      x: 245,
+      x: 285,
       y: groundY,
       greeting:
         id === 15
           ? 'Ho ho ho! Ready the priority heap — tonight our sleigh flies across SarlaYash!'
-          : `Ho ho ho! Welcome to ${meta.title}! Gather ${3 + (id % 3)} carnival gifts, then visit the ${dsa.stationName}.`,
+          : `Ho ho ho! Welcome to ${meta.title}! Gather ${3 + (id % 3)} gifts, then visit the ${dsa.stationName}.`,
     },
     {
       id: `l${id}_child1`,
       kind: id % 2 === 0 ? 'child_red' : 'child_blue',
-      name: id % 2 === 0 ? 'Aarav' : 'Diya',
-      x: 525,
+      name: childName,
+      x: 725,
       y: groundY,
-      patrolRange: 45,
-      greeting: 'Have you seen the hot cocoa stall? The village lights look magical tonight!',
+      patrolRange: 34,
+      greeting: 'Press Space twice for a sparkly double jump up to the snowy sky ledges!',
     },
     {
       id: `l${id}_family`,
       kind: 'family',
       name: 'Village Family',
-      x: 825,
+      x: 995,
       y: groundY,
-      greeting: 'Happy Christmas Carnival 2026! Thank you for keeping the festival running smoothly.',
+      greeting: 'Happy Christmas Carnival 2026! The aurora lights look breathtaking tonight.',
     },
     {
       id: `l${id}_baker`,
-      kind: id % 3 === 0 ? 'baker' : 'child_red',
-      name: id % 3 === 0 ? 'Mrs. Berry' : 'Mira',
-      x: 1090,
+      kind: id % 2 === 0 ? 'baker' : 'child_red',
+      name: id % 2 === 0 ? 'Mrs. Berry' : 'Mira',
+      x: 1385,
       y: groundY,
       greeting:
-        id % 3 === 0
-          ? 'Fresh gingerbread cookies right out of the oven! Grab some along the rooftops.'
-          : 'Try jumping onto the moving snow lift to reach the golden carnival star!',
+        id % 2 === 0
+          ? 'Ride the golden moving snow lift to reach the rooftop star caches!'
+          : 'Tap Down or S to drop smoothly down through any wooden boardwalk.',
     },
     {
       id: `l${id}_reindeer`,
       kind: id % 2 === 1 ? 'rudolph' : 'reindeer',
-      name: id % 2 === 1 ? 'Rudolph' : 'Dasher',
-      x: worldWidth - 480,
+      name: reindeerName,
+      x: worldWidth - 535,
       y: groundY,
-      patrolRange: 30,
-      greeting: 'Ready for takeoff! Complete the DSA station ahead to light up our harness.',
+      patrolRange: 26,
+      greeting: 'Ready for takeoff! Clear the Elf DSA station right ahead to light our sleigh.',
     },
     {
       id: `l${id}_station`,
       kind: 'elf',
       name: `Elf Station · ${dsa.stationName}`,
-      x: worldWidth - 290,
+      x: worldWidth - 335,
       y: groundY,
       isStation: true,
       greeting: dsa.prompt,
     },
   ];
 
-  // Collectibles placed along ground arcs and elevated platforms so jumping feels rewarding
-  const kinds: CollectibleKind[] = ['gift', 'cocoa', 'cookie', 'candy_cane', 'bell', 'star'];
-  const collectibles: CollectibleDef[] = [
-    { id: `l${id}_c1`, kind: 'gift', x: 320, y: 420, points: 100 },
-    { id: `l${id}_c2`, kind: kinds[(id + 1) % 4], x: 390, y: 420, points: 80 },
-    { id: `l${id}_c3`, kind: 'cookie', x: 580, y: 342, points: 90 },
-    { id: `l${id}_c4`, kind: 'star', x: 640, y: 318, points: 150 },
-    { id: `l${id}_c5`, kind: 'gift', x: 860, y: 405, points: 100 },
-    { id: `l${id}_c6`, kind: 'cocoa', x: 1015, y: 525, points: 80 },
-    { id: `l${id}_c7`, kind: 'candy_cane', x: 1170, y: 332, points: 90 },
-    { id: `l${id}_c8`, kind: 'gift', x: 1245, y: 332, points: 120 },
-    { id: `l${id}_c9`, kind: 'bell', x: 1470, y: 410, points: 100 },
-    { id: `l${id}_c10`, kind: 'star', x: 1740, y: 342, points: 160 },
-  ];
-  if (worldWidth > 2200) {
-    collectibles.push(
-      { id: `l${id}_c11`, kind: 'gift', x: 1990, y: 398, points: 120 },
-      { id: `l${id}_c12`, kind: 'star', x: 2070, y: 382, points: 200 }
-    );
+  // Collectibles cleanly anchored 44px above each platform + rewarding sky arcs (never inside doors!)
+  const treatCycle: CollectibleKind[] = ['gift', 'cookie', 'candy_cane', 'cocoa', 'bell'];
+  const collectibles: CollectibleDef[] = platforms.flatMap((pl, pi) => {
+    const kind = pi === platforms.length - 1 ? 'star' : treatCycle[(id + pi) % treatCycle.length];
+    const items: CollectibleDef[] = [
+      {
+        id: `l${id}_p${pi}_a`,
+        kind: pi === 0 ? 'gift' : kind,
+        x: pl.x,
+        y: pl.y - 44,
+        points: kind === 'star' ? 160 : 100,
+      },
+    ];
+    if (pi % 2 === 1) {
+      items.push({
+        id: `l${id}_p${pi}_b`,
+        kind: 'star',
+        x: pl.x + (pi === 1 ? -46 : 46),
+        y: pl.y - 76,
+        points: 150,
+      });
+    } else if (pi === 0) {
+      items.push({
+        id: `l${id}_p0_arc`,
+        kind: 'cocoa',
+        x: pl.x + 120,
+        y: pl.y - 72,
+        points: 90,
+      });
+    }
+    return items;
+  });
+
+  // Two friendly ground-lane gifts along open snowy plaza stretches (clear of cottage doorways!)
+  const g1X = archetype === 2 ? 500 : archetype === 3 ? 445 : 640;
+  collectibles.push(
+    { id: `l${id}_g1`, kind: 'gift', x: g1X, y: groundY - 40, points: 100 },
+    { id: `l${id}_g2`, kind: 'candy_cane', x: 1650, y: groundY - 40, points: 90 }
+  );
+  if (archetype === 4) {
+    collectibles.push({
+      id: `l${id}_finale_star`,
+      kind: 'star',
+      x: 1535,
+      y: 232,
+      points: 220,
+    });
   }
 
   return {
@@ -296,7 +436,7 @@ function buildLevelLayout(index: number): LevelConfig {
     auroraTint: meta.auroraTint,
     timeOfDay: meta.timeOfDay,
     requiredGifts: 3 + (id % 3),
-    hasFlyingSleigh: id === 1 || id === 5 || id === 10 || id === 15,
+    hasFlyingSleigh: id === 1 || id === 3 || id === 5 || id === 8 || id === 10 || id === 12 || id === 15,
     isFinale: id === 15,
     platforms,
     props,

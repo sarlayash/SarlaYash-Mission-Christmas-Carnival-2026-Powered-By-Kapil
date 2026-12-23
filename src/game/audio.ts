@@ -107,8 +107,13 @@ class AudioEngine {
     osc.stop(now + duration + 0.02);
   }
 
-  public playJump(): void {
-    this.playTone(250, 0.14, 'triangle', 0.08, 540);
+  public playJump(isDouble = false): void {
+    if (isDouble) {
+      this.playTone(390, 0.12, 'triangle', 0.085, 760);
+      this.playTone(620, 0.09, 'sine', 0.04, 920, 0.03);
+    } else {
+      this.playTone(250, 0.14, 'triangle', 0.08, 540);
+    }
   }
 
   public playLand(): void {

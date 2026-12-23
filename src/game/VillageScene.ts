@@ -10,6 +10,7 @@ interface NpcEntity {
   sprite: Phaser.GameObjects.Image;
   label: Phaser.GameObjects.Text;
   beacon?: Phaser.GameObjects.Text;
+  stationGlow?: Phaser.GameObjects.Ellipse;
   baseX: number;
   baseY: number;
   phase: number;
@@ -29,6 +30,7 @@ interface CollectibleEntity {
   id: string;
   points: number;
   sprite: Phaser.Physics.Arcade.Image;
+  halo: Phaser.GameObjects.Arc;
   baseY: number;
   phase: number;
   collected: boolean;
@@ -38,21 +40,28 @@ interface CollectibleEntity {
 export class VillageScene extends Phaser.Scene {
   private level!: LevelConfig;
   private player!: Phaser.Physics.Arcade.Sprite;
+  private playerGlow!: Phaser.GameObjects.Ellipse;
   private cursors!: Phaser.Types.Input.Keyboard.CursorKeys;
   private keyA!: Phaser.Input.Keyboard.Key;
   private keyD!: Phaser.Input.Keyboard.Key;
   private keyW!: Phaser.Input.Keyboard.Key;
+  private keyS!: Phaser.Input.Keyboard.Key;
   private keyE!: Phaser.Input.Keyboard.Key;
   private keyEnter!: Phaser.Input.Keyboard.Key;
   private keySpace!: Phaser.Input.Keyboard.Key;
 
   private groundGroup!: Phaser.Physics.Arcade.StaticGroup;
   private platformGroup!: Phaser.Physics.Arcade.StaticGroup;
+  private platformColliders: Phaser.Physics.Arcade.Collider[] = [];
   private movingPlatforms: MovingPlatformEntity[] = [];
   private collectibles: CollectibleEntity[] = [];
   private npcEntities: NpcEntity[] = [];
   private flyingSleigh?: Phaser.GameObjects.Image;
   private auroraGraphics?: Phaser.GameObjects.Graphics;
+  private skyGfx?: Phaser.GameObjects.Graphics;
+  private scrimGfx?: Phaser.GameObjects.Graphics;
+  private storybookBg?: Phaser.GameObjects.Image;
+  private moonContainer?: Phaser.GameObjects.Container;
   private garlandBulbs: Phaser.GameObjects.Arc[] = [];
   private speechBubble?: Phaser.GameObjects.Container;
   private speechHideTimer = 0;
@@ -66,22 +75,25 @@ export class VillageScene extends Phaser.Scene {
   private toastTimer = 0;
   private hudEmitTimer = 0;
 
+  // Responsive, forgiving platformer physics state
   private coyoteTimer = 0;
   private jumpBufferTimer = 0;
+  private airJumpsRemaining = 1;
+  private dropThroughTimer = 0;
   private stepTimer = 0;
   private wasOnGround = true;
   private playerState: 'idle' | 'walk' | 'jump' | 'fall' | 'cheer' = 'idle';
   private cheerTimer = 0;
   private sleighFlyActive = false;
 
-  private readonly groundY = 580;
+  private readonly groundY = 590;
+  private readonly worldH = 720;
 
   constructor() {
     super('VillageScene');
   }
 
   public preload(): void {
-    // Generated storybook backdrop (served from /src/assets/images/...)
     if (!this.textures.exists('storybook_bg')) {
       this.load.image(
         'storybook_bg',
@@ -100,6 +112,7 @@ export class VillageScene extends Phaser.Scene {
       this.keyA = this.input.keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.A);
       this.keyD = this.input.keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.D);
       this.keyW = this.input.keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.W);
+      this.keyS = this.input.keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.S);
       this.keyE = this.input.keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.E);
       this.keyEnter = this.input.keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.ENTER);
       this.keySpace = this.input.keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.SPACE);
@@ -112,7 +125,7 @@ export class VillageScene extends Phaser.Scene {
       markDsaSolved: () => {
         this.dsaSolved = true;
         this.cheerTimer = 1.6;
-        this.showToast('Station cleared! Sleigh lights energized.');
+        this.showToast('Station cleared! Head to Santa’s Sleigh →');
         this.spawnSparkleBurst(this.player.x, this.player.y - 24, 0xe6bf6a, 24);
         audioEngine.playSleighBells();
         if (this.level.isFinale) {
@@ -129,12 +142,71 @@ export class VillageScene extends Phaser.Scene {
     const levelId = data?.levelId ?? gameBridge.currentLevelId ?? 1;
     this.buildLevel(getLevelById(levelId));
 
+    const handleResize = () => {
+      if (!this.sys.isActive()) return;
+      this.applyViewportLayout();
+    };
+    this.scale.on('resize', handleResize);
+
     this.events.once('shutdown', () => {
+      this.scale.off('resize', handleResize);
       this.movingPlatforms = [];
       this.collectibles = [];
       this.npcEntities = [];
       this.garlandBulbs = [];
+      this.platformColliders = [];
     });
+  }
+
+  private applyViewportLayout(): void {
+    if (!this.level) return;
+    const vw = Math.max(320, this.scale.width);
+    const vh = Math.max(320, this.scale.height);
+
+    // Zoom scales smoothly with screen height so the full village + sky + ground always fit with zero edge clipping
+    const zoom = Phaser.Math.Clamp(vh / 700, 0.72, 1.24);
+    const cam = this.cameras.main;
+    cam.setZoom(zoom);
+
+    const visibleWorldH = vh / zoom;
+    // Keep groundY comfortably above bottom edge (leaves room for mobile touch controls & bottom HUD)
+    const desiredBottom = Math.max(this.worldH + 20, this.groundY + 125);
+    const camTop = Math.min(0, desiredBottom - visibleWorldH);
+    const camH = Math.max(desiredBottom - camTop, visibleWorldH);
+    cam.setBounds(0, camTop, this.level.worldWidth, camH);
+
+    // Refresh fixed sky & scrim graphics so they always fill full viewport width/height behind everything
+    const bgW = Math.max(vw / zoom + 240, 2200);
+    const bgH = Math.max(vh / zoom + 240, 1200);
+
+    if (this.skyGfx) {
+      this.skyGfx.clear();
+      const topCol = Phaser.Display.Color.HexStringToColor(this.level.skyTop).color;
+      const botCol = Phaser.Display.Color.HexStringToColor(this.level.skyBottom).color;
+      this.skyGfx.fillGradientStyle(topCol, topCol, botCol, botCol, 1);
+      this.skyGfx.fillRect(-bgW * 0.25, -bgH * 0.25, bgW * 1.5, bgH * 1.5);
+    }
+
+    if (this.scrimGfx) {
+      this.scrimGfx.clear();
+      this.scrimGfx.fillStyle(0x071614, 0.22);
+      this.scrimGfx.fillRect(-bgW * 0.25, -bgH * 0.25, bgW * 1.5, bgH * 1.5);
+    }
+
+    if (this.storybookBg) {
+      const targetW = Math.max(vw / zoom + 320, 1850);
+      const targetH = Math.max(vh / zoom + 120, 760);
+      const scale = Math.max(targetW / this.storybookBg.width, targetH / this.storybookBg.height);
+      this.storybookBg.setScale(scale);
+      this.storybookBg.setPosition(vw / 2, vh * 0.44);
+    }
+
+    if (this.moonContainer) {
+      this.moonContainer.setPosition(Math.min(vw * 0.82, 1180), Math.max(84, vh * 0.17));
+    }
+
+    // Center camera slightly ahead of player vertically balanced
+    cam.setFollowOffset(-Math.min(110, (vw / zoom) * 0.08), 55);
   }
 
   private createPlayerAnims(): void {
@@ -156,7 +228,7 @@ export class VillageScene extends Phaser.Scene {
           { key: 'player', frame: 2 },
           { key: 'player', frame: 3 },
         ],
-        frameRate: 7.5,
+        frameRate: 8.5,
         repeat: -1,
       });
     }
@@ -189,116 +261,189 @@ export class VillageScene extends Phaser.Scene {
     this.dsaSolved = false;
     this.sleighFlyActive = false;
     this.cheerTimer = 0;
-    this.toastText = `Level ${level.id}: ${level.title} · Gather ${level.requiredGifts} gifts`;
-    this.toastTimer = 4.2;
+    this.airJumpsRemaining = 1;
+    this.dropThroughTimer = 0;
+    this.toastText = `L${level.id}: ${level.title} · Gather ${level.requiredGifts} gifts`;
+    this.toastTimer = 3.8;
     this.movingPlatforms = [];
     this.collectibles = [];
     this.npcEntities = [];
     this.garlandBulbs = [];
+    this.platformColliders = [];
     this.flyingSleigh = undefined;
     this.speechBubble = undefined;
     this.auroraGraphics = undefined;
     this.speechHideTimer = 0;
 
-    const worldH = 720;
-    this.physics.world.setBounds(0, 0, level.worldWidth, worldH);
-    this.cameras.main.setBounds(0, 0, level.worldWidth, worldH);
+    this.physics.world.setBounds(0, -140, level.worldWidth, this.worldH + 220);
 
-    // 1. Sky gradient backdrop
-    const skyGfx = this.add.graphics().setScrollFactor(0);
-    const topCol = Phaser.Display.Color.HexStringToColor(level.skyTop).color;
-    const botCol = Phaser.Display.Color.HexStringToColor(level.skyBottom).color;
-    skyGfx.fillGradientStyle(topCol, topCol, botCol, botCol, 1);
-    skyGfx.fillRect(0, 0, 1920, worldH);
+    // 1. Sky gradient backdrop (DEPTH -10 so it sits BEHIND the aurora village image, stars, mountains & sleigh!)
+    this.skyGfx = this.add.graphics().setScrollFactor(0).setDepth(-10);
 
-    // Storybook village parallax backdrop image (subtle alpha so Phaser sprites pop cleanly!)
+    // Storybook village parallax backdrop artwork
     if (this.textures.exists('storybook_bg')) {
-      const bg = this.add
+      this.storybookBg = this.add
         .image(640, 320, 'storybook_bg')
-        .setScrollFactor(0.14, 0)
-        .setAlpha(0.36)
-        .setDepth(-4);
-      const scale = Math.max(1500 / bg.width, 680 / bg.height);
-      bg.setScale(scale);
+        .setScrollFactor(0.12, 0)
+        .setAlpha(0.56)
+        .setDepth(-8);
     }
 
-    // Subtle twilight vignette overlay for strong foreground figure-ground separation
-    const scrim = this.add.graphics().setScrollFactor(0).setDepth(-3);
-    scrim.fillStyle(0x071614, 0.32);
-    scrim.fillRect(0, 0, 1920, worldH);
+    // Subtle twilight vignette overlay for crisp figure-ground readability
+    this.scrimGfx = this.add.graphics().setScrollFactor(0).setDepth(-7);
+
+    // Glowing storybook moon in upper sky
+    const moonHalo = this.add.circle(0, 0, 62, 0xf6d483, 0.11);
+    const moonHalo2 = this.add.circle(0, 0, 40, 0xfaf6ee, 0.16);
+    const moonDisk = this.add.circle(0, 0, 24, 0xfaf6ee, 0.94);
+    const moonCut = this.add
+      .circle(8, -6, 21, Phaser.Display.Color.HexStringToColor(level.skyTop).color, 0.92);
+    this.moonContainer = this.add
+      .container(1040, 118, [moonHalo, moonHalo2, moonDisk, moonCut])
+      .setScrollFactor(0.03, 0)
+      .setDepth(-6);
 
     // Aurora ribbons
-    this.auroraGraphics = this.add.graphics().setScrollFactor(0.08, 0).setDepth(-2);
-
-    // Distant snow-capped hills parallax layer
-    const ridgeGfx = this.add.graphics().setScrollFactor(0.28, 0).setDepth(-2);
-    ridgeGfx.fillStyle(0x0f2d32, 0.88);
-    ridgeGfx.beginPath();
-    ridgeGfx.moveTo(0, 585);
-    for (let x = 0; x <= 2000; x += 180) {
-      ridgeGfx.lineTo(x + 90, 445 + Math.sin(x * 0.008 + level.id) * 42);
-      ridgeGfx.lineTo(x + 180, 520 + Math.cos(x * 0.01) * 18);
-    }
-    ridgeGfx.lineTo(2000, 720);
-    ridgeGfx.lineTo(0, 720);
-    ridgeGfx.closePath();
-    ridgeGfx.fill();
+    this.auroraGraphics = this.add.graphics().setScrollFactor(0.07, 0).setDepth(-5);
 
     // Twinkling stars
-    for (let i = 0; i < 42; i++) {
-      const sx = ((i * 197 + level.id * 53) % 1600);
-      const sy = 22 + ((i * 89) % 210);
-      const star = this.add.circle(sx, sy, 1.2 + (i % 3) * 0.7, 0xfaf6ee, 0.65).setScrollFactor(0.05, 0).setDepth(-2);
+    for (let i = 0; i < 48; i++) {
+      const sx = (i * 197 + level.id * 67) % 1900;
+      const sy = 16 + ((i * 89) % 245);
+      const star = this.add
+        .circle(sx, sy, 1.1 + (i % 3) * 0.65, i % 5 === 0 ? 0xf6d483 : 0xfaf6ee, 0.72)
+        .setScrollFactor(0.04, 0)
+        .setDepth(-5);
       this.tweens.add({
         targets: star,
-        alpha: 0.18,
-        duration: 1400 + (i % 5) * 420,
+        alpha: 0.16,
+        duration: 1300 + (i % 5) * 380,
         yoyo: true,
         repeat: -1,
-        delay: i * 90,
+        delay: i * 85,
       });
     }
 
-    // 2. Ground collision layer
+    // Distant snow-capped alpine mountain ridges
+    const backRidge = this.add.graphics().setScrollFactor(0.16, 0).setDepth(-4);
+    backRidge.fillStyle(0x102d38, 0.72);
+    backRidge.beginPath();
+    backRidge.moveTo(-120, this.groundY + 10);
+    for (let x = -120; x <= 2600; x += 220) {
+      const peakY = 390 + Math.sin(x * 0.006 + level.id * 0.9) * 58;
+      backRidge.lineTo(x + 110, peakY);
+      backRidge.lineTo(x + 220, 495 + Math.cos(x * 0.009) * 24);
+    }
+    backRidge.lineTo(2600, 960);
+    backRidge.lineTo(-120, 960);
+    backRidge.closePath();
+    backRidge.fill();
+
+    // Closer pine-hill silhouette with delicate snow rim
+    const ridgeGfx = this.add.graphics().setScrollFactor(0.28, 0).setDepth(-3);
+    ridgeGfx.fillStyle(0x0d262b, 0.88);
+    ridgeGfx.lineStyle(2, 0xd8ebf5, 0.22);
+    ridgeGfx.beginPath();
+    ridgeGfx.moveTo(-120, this.groundY + 15);
+    for (let x = -120; x <= 2600; x += 170) {
+      ridgeGfx.lineTo(x + 85, 470 + Math.sin(x * 0.009 + level.id) * 30);
+      ridgeGfx.lineTo(x + 170, 535 + Math.cos(x * 0.011) * 16);
+    }
+    ridgeGfx.lineTo(2600, 960);
+    ridgeGfx.lineTo(-120, 960);
+    ridgeGfx.closePath();
+    ridgeGfx.fill();
+    ridgeGfx.strokePath();
+
+    // 2. Ground collision layer + deep cobblestone skirt extending far below viewport
+    const groundSkirt = this.add.graphics().setDepth(1);
+    groundSkirt.fillStyle(0x162428, 1);
+    groundSkirt.fillRect(-200, this.groundY + 95, level.worldWidth + 400, 620);
+
     this.groundGroup = this.physics.add.staticGroup();
-    for (let x = 64; x < level.worldWidth + 128; x += 128) {
+    for (let x = 64; x < level.worldWidth + 192; x += 128) {
       const tile = this.groundGroup.create(x, this.groundY + 60, 'tile_ground') as Phaser.Physics.Arcade.Image;
       tile.setOrigin(0.5, 0.5).setDepth(2);
       tile.refreshBody();
     }
 
-    // 3. Overhead warm carnival string lights across the street
+    // 3. Ambient flying sleigh gliding across the starlight sky
+    if (level.hasFlyingSleigh) {
+      this.flyingSleigh = this.add
+        .image(-180, 125, 'flying_sleigh')
+        .setDepth(-2)
+        .setScale(1.08)
+        .setAlpha(0.95);
+    }
+
+    // 4. Overhead warm carnival string lights
     this.buildGarlandLights(level.worldWidth);
 
-    // 4. Scenery props (cottages, stalls, decorated trees, Ferris wheel, sleigh, snowman, lamps)
+    // 5. Scenery props (cottages, stalls, decorated trees, Ferris wheel, sleigh, snowman, lamps)
     for (const p of level.props) {
       const texKey = `prop_${p.kind}`;
       if (!this.textures.exists(texKey)) continue;
-      const img = this.add.image(p.x, p.y, texKey).setOrigin(0.5, 1).setDepth(p.kind === 'ferris_wheel' ? 0 : 1);
+      const depth =
+        p.kind === 'ferris_wheel'
+          ? 0
+          : p.kind === 'arch_carnival'
+            ? 5
+            : p.kind === 'lamp'
+              ? 2
+              : 1;
+      const img = this.add.image(p.x, p.y, texKey).setOrigin(0.5, 1).setDepth(depth);
       if (p.scale) img.setScale(p.scale);
-      if (p.kind === 'arch_carnival') img.setDepth(5);
     }
 
-    // 5. Elevated one-way platforms & moving snow lifts
+    // 6. Elevated one-way platforms & moving snow lifts with grounded supports / rails
     this.platformGroup = this.physics.add.staticGroup();
+    const supportGfx = this.add.graphics().setDepth(2);
     for (const pl of level.platforms) {
       const texKey = pl.kind === 'snow_ledge' ? 'plat_snow' : 'plat_wood';
       if (pl.kind === 'moving') {
+        const range = pl.moveRange ?? 70;
+        const leftEnd = pl.x - range - pl.w * 0.35;
+        const rightEnd = pl.x + range + pl.w * 0.35;
+        // Subtle dashed track rail behind moving snow lift so players immediately read its travel path
+        supportGfx.lineStyle(2.5, 0xe6bf6a, 0.38);
+        for (let tx = leftEnd; tx < rightEnd; tx += 18) {
+          supportGfx.beginPath();
+          supportGfx.moveTo(tx, pl.y + 4);
+          supportGfx.lineTo(Math.min(tx + 9, rightEnd), pl.y + 4);
+          supportGfx.strokePath();
+        }
+        // End-cap glowing amber nodes
+        this.add.circle(leftEnd, pl.y + 4, 4.5, 0xe6bf6a, 0.72).setDepth(2);
+        this.add.circle(rightEnd, pl.y + 4, 4.5, 0xe6bf6a, 0.72).setDepth(2);
+
         const mp = this.physics.add.image(pl.x, pl.y, texKey).setImmovable(true).setDepth(3);
-        (mp.body as Phaser.Physics.Arcade.Body).setAllowGravity(false);
-        (mp.body as Phaser.Physics.Arcade.Body).checkCollision.down = false;
-        (mp.body as Phaser.Physics.Arcade.Body).checkCollision.left = false;
-        (mp.body as Phaser.Physics.Arcade.Body).checkCollision.right = false;
+        const body = mp.body as Phaser.Physics.Arcade.Body;
+        body.setAllowGravity(false);
+        body.checkCollision.down = false;
+        body.checkCollision.left = false;
+        body.checkCollision.right = false;
         mp.setDisplaySize(pl.w, 26);
+        body.updateFromGameObject();
+
         this.movingPlatforms.push({
           sprite: mp,
           baseX: pl.x,
-          moveRange: pl.moveRange ?? 70,
+          moveRange: range,
           moveSpeed: pl.moveSpeed ?? 1.0,
           phase: Math.random() * Math.PI * 2,
           prevX: pl.x,
         });
       } else {
+        // Wooden vertical support stilts for ground-anchored wood decks
+        if (pl.kind === 'wood' && this.groundY - pl.y <= 175) {
+          supportGfx.fillStyle(0x4a2f1d, 0.85);
+          supportGfx.fillRect(pl.x - pl.w * 0.38, pl.y + 6, 8, this.groundY - pl.y - 6);
+          supportGfx.fillRect(pl.x + pl.w * 0.38 - 8, pl.y + 6, 8, this.groundY - pl.y - 6);
+          // Cross-beam shadow
+          supportGfx.fillStyle(0x2b1b11, 0.45);
+          supportGfx.fillRect(pl.x - pl.w * 0.38 + 8, pl.y + 10, pl.w * 0.76 - 16, 4);
+        }
+
         const plat = this.platformGroup.create(pl.x, pl.y, texKey) as Phaser.Physics.Arcade.Image;
         plat.setDisplaySize(pl.w, 26).setDepth(3);
         plat.refreshBody();
@@ -309,37 +454,49 @@ export class VillageScene extends Phaser.Scene {
       }
     }
 
-    // 6. Living NPCs (Santa, children, families, elves, reindeer, baker)
+    // 7. Living NPCs (Santa, children, families, elves, reindeer, baker)
     for (let i = 0; i < level.npcs.length; i++) {
       const def = level.npcs[i];
       const sprite = this.add.image(def.x, def.y, `npc_${def.kind}`).setOrigin(0.5, 1).setDepth(4);
 
-      const labelText = def.isStation ? `DSA Station: ${level.dsa.topicLabel}` : def.name;
+      const labelText = def.isStation ? `DSA: ${level.dsa.stationName}` : def.name;
       const label = this.add
-        .text(def.x, def.y - sprite.height - 14, labelText, {
+        .text(def.x, def.y - sprite.height - 8, labelText, {
           fontFamily: '"Plus Jakarta Sans", system-ui, sans-serif',
-          fontSize: def.isStation ? '13px' : '12px',
+          fontSize: def.isStation ? '12px' : '11px',
           fontStyle: 'bold',
           color: def.isStation ? '#F6D483' : '#FAF6EE',
-          backgroundColor: def.isStation ? 'rgba(11, 34, 32, 0.88)' : 'rgba(9, 27, 24, 0.68)',
-          padding: { x: 8, y: 3 },
+          backgroundColor: def.isStation ? 'rgba(11, 34, 32, 0.90)' : 'rgba(9, 27, 24, 0.72)',
+          padding: { x: 7, y: 2 },
         })
         .setOrigin(0.5, 1)
         .setDepth(8);
 
       let beacon: Phaser.GameObjects.Text | undefined;
+      let stationGlow: Phaser.GameObjects.Ellipse | undefined;
       if (def.isStation) {
+        stationGlow = this.add.ellipse(def.x, def.y - 2, 92, 16, 0xe6bf6a, 0.25).setDepth(3);
+        this.tweens.add({
+          targets: stationGlow,
+          scaleX: 1.18,
+          alpha: 0.45,
+          duration: 1100,
+          yoyo: true,
+          repeat: -1,
+          ease: 'Sine.easeInOut',
+        });
+
         beacon = this.add
-          .text(def.x, def.y - sprite.height - 40, '▼', {
+          .text(def.x, def.y - sprite.height - 32, '▼', {
             fontFamily: 'system-ui, sans-serif',
-            fontSize: '18px',
+            fontSize: '16px',
             color: '#F6D483',
           })
           .setOrigin(0.5, 1)
           .setDepth(9);
         this.tweens.add({
           targets: beacon,
-          y: beacon.y - 10,
+          y: beacon.y - 9,
           duration: 620,
           yoyo: true,
           repeat: -1,
@@ -352,6 +509,7 @@ export class VillageScene extends Phaser.Scene {
         sprite,
         label,
         beacon,
+        stationGlow,
         baseX: def.x,
         baseY: def.y,
         phase: i * 1.1,
@@ -359,9 +517,13 @@ export class VillageScene extends Phaser.Scene {
       });
     }
 
-    // 7. Collectibles (gifts, cocoa, gingerbread, candy canes, bells, stars)
+    // 8. Collectibles with soft glowing halos so they pop immediately against dark twilight skies
     for (let i = 0; i < level.collectibles.length; i++) {
       const col = level.collectibles[i];
+      const isStar = col.kind === 'star';
+      const halo = this.add
+        .circle(col.x, col.y, isStar ? 24 : 18, isStar ? 0xf6d483 : 0xfaf6ee, isStar ? 0.2 : 0.1)
+        .setDepth(4);
       const sprite = this.physics.add
         .image(col.x, col.y, `col_${col.kind}`)
         .setDepth(5)
@@ -371,73 +533,91 @@ export class VillageScene extends Phaser.Scene {
         id: col.id,
         points: col.points,
         sprite,
+        halo,
         baseY: col.y,
         phase: i * 0.7,
         collected: false,
-        isStar: col.kind === 'star',
+        isStar,
       });
     }
 
-    // 8. Optional ambient flying sleigh across the twilight sky
-    if (level.hasFlyingSleigh) {
-      this.flyingSleigh = this.add.image(-180, 145, 'flying_sleigh').setDepth(-1).setScale(1.05).setAlpha(0.95);
-    }
-
-    // 9. Player character
+    // 9. Player character + crisp warm spotlight ring under feet
+    this.playerGlow = this.add.ellipse(195, this.groundY - 1, 44, 10, 0xf6d483, 0.28).setDepth(3);
     this.player = this.physics.add
-      .sprite(115, this.groundY - 60, 'player', 0)
+      .sprite(195, this.groundY - 58, 'player', 0)
       .setDepth(6)
       .setCollideWorldBounds(true);
     const pBody = this.player.body as Phaser.Physics.Arcade.Body;
-    pBody.setGravityY(1080);
+    pBody.setGravityY(920);
     pBody.setSize(28, 52);
     pBody.setOffset(10, 10);
+    pBody.setMaxVelocityY(820);
     this.player.play('player_idle');
 
     // Colliders
     this.physics.add.collider(this.player, this.groundGroup);
-    this.physics.add.collider(this.player, this.platformGroup);
+    this.platformColliders.push(
+      this.physics.add.collider(
+        this.player,
+        this.platformGroup,
+        undefined,
+        () => this.dropThroughTimer <= 0,
+        this
+      )
+    );
     for (const mp of this.movingPlatforms) {
-      this.physics.add.collider(this.player, mp.sprite);
+      this.platformColliders.push(
+        this.physics.add.collider(
+          this.player,
+          mp.sprite,
+          undefined,
+          () => this.dropThroughTimer <= 0,
+          this
+        )
+      );
     }
 
-    // Gentle snow particle system covering the camera viewport
-    this.add.particles(0, -10, 'particle_snow', {
-      x: { min: 0, max: level.worldWidth },
-      y: { min: -20, max: 10 },
-      speedY: { min: 32, max: 72 },
-      speedX: { min: -28, max: 20 },
-      scale: { min: 0.25, max: 0.78 },
-      alpha: { min: 0.3, max: 0.85 },
-      lifespan: 11000,
-      frequency: 110,
-      quantity: 2,
-    }).setDepth(10);
+    // Gentle snow particle system
+    this.add
+      .particles(0, -20, 'particle_snow', {
+        x: { min: 0, max: level.worldWidth },
+        y: { min: -30, max: 0 },
+        speedY: { min: 34, max: 74 },
+        speedX: { min: -28, max: 20 },
+        scale: { min: 0.22, max: 0.72 },
+        alpha: { min: 0.28, max: 0.85 },
+        lifespan: 12000,
+        frequency: 115,
+        quantity: 2,
+      })
+      .setDepth(10);
 
-    // Camera follow
-    this.cameras.main.startFollow(this.player, true, 0.08, 0.08);
-    this.cameras.main.setDeadzone(110, 60);
+    // Apply responsive zoom/bounds first, then start camera smoothly centered on player
+    this.applyViewportLayout();
+    this.cameras.main.startFollow(this.player, true, 0.1, 0.08);
+    this.cameras.main.setDeadzone(80, 50);
+    this.cameras.main.centerOn(this.player.x + 180, this.groundY - 170);
 
     this.emitHud(true);
   }
 
   private buildGarlandLights(worldWidth: number): void {
     const wireGfx = this.add.graphics().setDepth(3);
-    wireGfx.lineStyle(2, 0x263535, 0.85);
-    const span = 260;
-    const baseY = 235;
+    wireGfx.lineStyle(1.8, 0x2a3b3a, 0.78);
+    const span = 280;
+    const baseY = 202;
     for (let x = 0; x < worldWidth; x += span) {
       const midX = x + span / 2;
       const curve = new Phaser.Curves.QuadraticBezier(
         new Phaser.Math.Vector2(x, baseY),
-        new Phaser.Math.Vector2(midX, baseY + 52),
+        new Phaser.Math.Vector2(midX, baseY + 46),
         new Phaser.Math.Vector2(x + span, baseY)
       );
       curve.draw(wireGfx, 18);
       for (let t = 0.14; t <= 0.88; t += 0.18) {
         const pt = curve.getPoint(t);
         const col = Math.round(t * 10) % 2 === 0 ? 0xf6d483 : 0xe85d5d;
-        const bulb = this.add.circle(pt.x, pt.y + 3, 4.2, col, 0.92).setDepth(4);
+        const bulb = this.add.circle(pt.x, pt.y + 3, 3.8, col, 0.9).setDepth(3);
         this.garlandBulbs.push(bulb);
       }
     }
@@ -445,15 +625,21 @@ export class VillageScene extends Phaser.Scene {
 
   private launchSleighFlyby(): void {
     if (!this.flyingSleigh || !this.flyingSleigh.active) {
-      this.flyingSleigh = this.add.image(this.player.x - 280, 170, 'flying_sleigh').setDepth(7).setScale(1.25);
+      this.flyingSleigh = this.add
+        .image(this.player.x - 280, 170, 'flying_sleigh')
+        .setDepth(7)
+        .setScale(1.25);
     }
     this.sleighFlyActive = true;
-    this.flyingSleigh.setPosition(Math.max(40, this.cameras.main.scrollX - 180), 190).setDepth(7).setScale(1.25);
+    this.flyingSleigh
+      .setPosition(Math.max(40, this.cameras.main.scrollX - 180), 190)
+      .setDepth(7)
+      .setScale(1.25);
     audioEngine.playSleighBells();
     this.tweens.add({
       targets: this.flyingSleigh,
-      x: this.cameras.main.scrollX + 1400,
-      y: 95,
+      x: this.cameras.main.scrollX + 1500,
+      y: 92,
       duration: 4200,
       ease: 'Sine.easeInOut',
       onComplete: () => {
@@ -469,7 +655,7 @@ export class VillageScene extends Phaser.Scene {
         fontFamily: '"Plus Jakarta Sans", system-ui, sans-serif',
         fontSize: '12px',
         color: '#FAF6EE',
-        wordWrap: { width: 250 },
+        wordWrap: { width: 255 },
         align: 'center',
       })
       .setOrigin(0.5, 0.5);
@@ -494,23 +680,23 @@ export class VillageScene extends Phaser.Scene {
       10
     );
 
-    const clampedX = Phaser.Math.Clamp(x, 155, this.level.worldWidth - 155);
-    this.speechBubble = this.add.container(clampedX, y - 115, [bg, wrapText]).setDepth(15);
+    const clampedX = Phaser.Math.Clamp(x, 160, this.level.worldWidth - 160);
+    this.speechBubble = this.add.container(clampedX, y - 122, [bg, wrapText]).setDepth(15);
     this.speechHideTimer = 4.6;
   }
 
   private spawnSparkleBurst(x: number, y: number, tint: number, count = 12): void {
     for (let i = 0; i < count; i++) {
-      const p = this.add.circle(x, y, 2.5 + Math.random() * 2.5, tint, 0.95).setDepth(12);
+      const p = this.add.circle(x, y, 2.4 + Math.random() * 2.4, tint, 0.95).setDepth(12);
       const angle = (Math.PI * 2 * i) / count + Math.random() * 0.3;
-      const dist = 34 + Math.random() * 44;
+      const dist = 30 + Math.random() * 44;
       this.tweens.add({
         targets: p,
         x: x + Math.cos(angle) * dist,
         y: y + Math.sin(angle) * dist - 14,
         alpha: 0,
         scale: 0.2,
-        duration: 540 + Math.random() * 200,
+        duration: 500 + Math.random() * 190,
         onComplete: () => p.destroy(),
       });
     }
@@ -525,7 +711,6 @@ export class VillageScene extends Phaser.Scene {
     const dt = Math.min(0.05, deltaMs / 1000);
     this.drawAurora(time);
 
-    // Subtle garland twinkle
     for (let i = 0; i < this.garlandBulbs.length; i++) {
       this.garlandBulbs[i].setAlpha(0.62 + 0.38 * Math.sin(time * 0.003 + i * 0.9));
     }
@@ -545,7 +730,7 @@ export class VillageScene extends Phaser.Scene {
 
     this.elapsedSec += dt;
 
-    // Move snow lifts and gently carry player standing on them
+    // Move snow lifts and smoothly carry player standing on them
     for (const mp of this.movingPlatforms) {
       mp.prevX = mp.sprite.x;
       const nextX = mp.baseX + Math.sin(time * 0.001 * mp.moveSpeed + mp.phase) * mp.moveRange;
@@ -555,8 +740,9 @@ export class VillageScene extends Phaser.Scene {
       const dx = nextX - mp.prevX;
       const pBody = this.player.body as Phaser.Physics.Arcade.Body;
       const standingOn =
+        this.dropThroughTimer <= 0 &&
         pBody.blocked.down &&
-        Math.abs(pBody.bottom - mBody.top) < 10 &&
+        Math.abs(pBody.bottom - mBody.top) < 12 &&
         pBody.right > mBody.left &&
         pBody.left < mBody.right;
       if (standingOn) {
@@ -564,47 +750,65 @@ export class VillageScene extends Phaser.Scene {
       }
     }
 
-    // Bobbing collectibles + pickup check
+    // Bobbing collectibles + generous pickup radius
     for (const col of this.collectibles) {
       if (col.collected) continue;
-      col.sprite.y = col.baseY + Math.sin(time * 0.004 + col.phase) * 6;
-      const dist = Phaser.Math.Distance.Between(this.player.x, this.player.y - 6, col.sprite.x, col.sprite.y);
-      if (dist < 42) {
+      const bobY = col.baseY + Math.sin(time * 0.004 + col.phase) * 6;
+      col.sprite.y = bobY;
+      col.halo.setPosition(col.sprite.x, bobY);
+      col.halo.setScale(0.92 + Math.sin(time * 0.005 + col.phase) * 0.14);
+
+      const dist = Phaser.Math.Distance.Between(
+        this.player.x,
+        this.player.y - 6,
+        col.sprite.x,
+        col.sprite.y
+      );
+      if (dist < 46) {
         col.collected = true;
         this.giftsCollected += 1;
         this.score += col.points;
         audioEngine.playCollect(col.isStar);
-        this.spawnSparkleBurst(col.sprite.x, col.sprite.y, col.isStar ? 0xf6d483 : 0xdc2626, col.isStar ? 18 : 10);
+        this.spawnSparkleBurst(
+          col.sprite.x,
+          col.sprite.y,
+          col.isStar ? 0xf6d483 : 0xdc2626,
+          col.isStar ? 18 : 11
+        );
         col.sprite.destroy();
+        col.halo.destroy();
         if (this.giftsCollected === this.level.requiredGifts) {
-          this.showToast('Gift quota reached! Head to the Elf DSA Station ahead.');
+          this.showToast('Quota reached! Head right to the Elf DSA Station →');
           audioEngine.playSuccess();
         }
         this.emitHud(true);
       }
     }
 
-    // Gentle NPC idle/patrol animation
+    // Gentle NPC idle/patrol animation + subtle proximity label emphasis
     for (const npc of this.npcEntities) {
       if (npc.def.patrolRange) {
-        const nextX = npc.baseX + Math.sin(time * 0.0012 + npc.phase) * npc.def.patrolRange;
+        const nextX = npc.baseX + Math.sin(time * 0.0011 + npc.phase) * npc.def.patrolRange;
         npc.sprite.setFlipX(nextX < npc.sprite.x);
         npc.sprite.x = nextX;
         npc.label.x = nextX;
       }
       npc.sprite.y = npc.baseY + Math.abs(Math.sin(time * 0.0028 + npc.phase)) * -3;
+
+      const near = Math.abs(this.player.x - npc.sprite.x) < 120;
+      npc.label.setScale(near || npc.def.isStation ? 1.04 : 0.94);
+      npc.label.setAlpha(near || npc.def.isStation ? 1 : 0.85);
     }
 
-    // Ambient sleigh flyby
+    // Ambient sleigh flyby across upper aurora sky
     if (this.flyingSleigh && this.flyingSleigh.active && !this.sleighFlyActive) {
-      this.flyingSleigh.x += 48 * dt;
-      this.flyingSleigh.y = 140 + Math.sin(time * 0.0015) * 18;
+      this.flyingSleigh.x += 52 * dt;
+      this.flyingSleigh.y = 122 + Math.sin(time * 0.0014) * 18;
       if (this.flyingSleigh.x > this.level.worldWidth + 240) {
         this.flyingSleigh.x = -240;
       }
     }
 
-    // Speech bubble fade timer
     if (this.speechHideTimer > 0) {
       this.speechHideTimer -= dt;
       if (this.speechHideTimer <= 0) {
@@ -623,7 +827,7 @@ export class VillageScene extends Phaser.Scene {
     this.handleNearbyInteraction();
 
     this.hudEmitTimer += dt;
-    if (this.hudEmitTimer >= 0.1) {
+    if (this.hudEmitTimer >= 0.09) {
       this.hudEmitTimer = 0;
       this.emitHud(false);
     }
@@ -634,20 +838,20 @@ export class VillageScene extends Phaser.Scene {
     if (!g) return;
     g.clear();
     const tint = this.level?.auroraTint ?? 0x52d6a6;
-    g.lineStyle(34, tint, 0.08);
+    g.lineStyle(42, tint, 0.13);
     g.beginPath();
-    for (let x = -40; x <= 1650; x += 60) {
-      const y = 110 + Math.sin(x * 0.004 + time * 0.00045) * 34 + Math.cos(x * 0.007) * 16;
-      if (x === -40) g.moveTo(x, y);
+    for (let x = -80; x <= 2200; x += 64) {
+      const y = 104 + Math.sin(x * 0.004 + time * 0.00045) * 34 + Math.cos(x * 0.007) * 16;
+      if (x === -80) g.moveTo(x, y);
       else g.lineTo(x, y);
     }
     g.strokePath();
 
-    g.lineStyle(18, 0xe6bf6a, 0.05);
+    g.lineStyle(22, 0xe6bf6a, 0.08);
     g.beginPath();
-    for (let x = -40; x <= 1650; x += 60) {
+    for (let x = -80; x <= 2200; x += 64) {
       const y = 148 + Math.cos(x * 0.005 + time * 0.00038) * 26;
-      if (x === -40) g.moveTo(x, y);
+      if (x === -80) g.moveTo(x, y);
       else g.lineTo(x, y);
     }
     g.strokePath();
@@ -657,57 +861,95 @@ export class VillageScene extends Phaser.Scene {
     const body = this.player.body as Phaser.Physics.Arcade.Body;
     const onGround = body.blocked.down;
 
-    if (onGround && !this.wasOnGround) {
-      audioEngine.playLand();
-      this.spawnSparkleBurst(this.player.x, body.bottom, 0xf4f7fa, 5);
+    if (this.dropThroughTimer > 0) {
+      this.dropThroughTimer = Math.max(0, this.dropThroughTimer - dt);
+    }
+
+    if (onGround) {
+      if (!this.wasOnGround) {
+        audioEngine.playLand();
+        this.spawnSparkleBurst(this.player.x, body.bottom, 0xf4f7fa, 6);
+      }
+      this.coyoteTimer = 0.16;
+      this.airJumpsRemaining = 1;
+    } else {
+      this.coyoteTimer = Math.max(0, this.coyoteTimer - dt);
     }
     this.wasOnGround = onGround;
 
-    if (onGround) this.coyoteTimer = 0.12;
-    else this.coyoteTimer = Math.max(0, this.coyoteTimer - dt);
+    // Keep subtle golden ring anchored beneath player's feet on the ground line
+    this.playerGlow.setPosition(this.player.x, Math.min(this.groundY - 1, body.bottom + 2));
+    const heightAboveGround = Math.max(0, this.groundY - body.bottom);
+    this.playerGlow.setAlpha(Phaser.Math.Clamp(0.32 - heightAboveGround * 0.0009, 0.06, 0.32));
+    this.playerGlow.setScale(Phaser.Math.Clamp(1 - heightAboveGround * 0.0018, 0.55, 1));
 
     const kbLeft = Boolean(this.cursors?.left.isDown || this.keyA?.isDown);
     const kbRight = Boolean(this.cursors?.right.isDown || this.keyD?.isDown);
+    const kbDownJust = Boolean(
+      (this.cursors && Phaser.Input.Keyboard.JustDown(this.cursors.down)) ||
+      (this.keyS && Phaser.Input.Keyboard.JustDown(this.keyS))
+    );
     const moveLeft = Boolean(kbLeft || gameBridge.input.left);
     const moveRight = Boolean(kbRight || gameBridge.input.right);
+
+    // Smoothly drop down through elevated one-way platforms
+    if (kbDownJust && onGround && body.bottom < this.groundY - 8) {
+      this.dropThroughTimer = 0.22;
+      body.setVelocityY(140);
+    }
 
     const kbJumpJust = Boolean(
       (this.cursors && Phaser.Input.Keyboard.JustDown(this.cursors.up)) ||
       (this.keyW && Phaser.Input.Keyboard.JustDown(this.keyW)) ||
       (this.keySpace && Phaser.Input.Keyboard.JustDown(this.keySpace))
     );
-    const kbJumpHeld = Boolean(this.cursors?.up.isDown || this.keyW?.isDown || this.keySpace?.isDown);
+    const kbJumpHeld = Boolean(
+      this.cursors?.up.isDown || this.keyW?.isDown || this.keySpace?.isDown
+    );
 
     if (kbJumpJust || gameBridge.input.jumpPressed) {
-      this.jumpBufferTimer = 0.12;
+      this.jumpBufferTimer = 0.16;
       gameBridge.input.jumpPressed = false;
       audioEngine.unlock();
     } else {
       this.jumpBufferTimer = Math.max(0, this.jumpBufferTimer - dt);
     }
 
-    const speed = 265;
+    // Crisp horizontal movement with smooth acceleration & slightly gentler air drag
+    const targetSpeed = 295;
     if (moveLeft && !moveRight) {
-      body.setVelocityX(-speed);
+      const accel = onGround ? 0.36 : 0.24;
+      body.setVelocityX(Phaser.Math.Linear(body.velocity.x, -targetSpeed, accel));
       this.player.setFlipX(true);
     } else if (moveRight && !moveLeft) {
-      body.setVelocityX(speed);
+      const accel = onGround ? 0.36 : 0.24;
+      body.setVelocityX(Phaser.Math.Linear(body.velocity.x, targetSpeed, accel));
       this.player.setFlipX(false);
     } else {
-      body.setVelocityX(body.velocity.x * 0.72);
+      const drag = onGround ? 0.7 : 0.86;
+      body.setVelocityX(body.velocity.x * drag);
       if (Math.abs(body.velocity.x) < 12) body.setVelocityX(0);
     }
 
-    if (this.jumpBufferTimer > 0 && this.coyoteTimer > 0) {
-      body.setVelocityY(-545);
-      this.jumpBufferTimer = 0;
-      this.coyoteTimer = 0;
-      audioEngine.playJump();
-      this.spawnSparkleBurst(this.player.x, body.bottom, 0xf4f7fa, 6);
+    // Ground/coyote jump OR crisp mid-air double jump
+    if (this.jumpBufferTimer > 0) {
+      if (this.coyoteTimer > 0) {
+        body.setVelocityY(-565);
+        this.jumpBufferTimer = 0;
+        this.coyoteTimer = 0;
+        audioEngine.playJump(false);
+        this.spawnSparkleBurst(this.player.x, body.bottom, 0xf4f7fa, 7);
+      } else if (this.airJumpsRemaining > 0) {
+        body.setVelocityY(-515);
+        this.jumpBufferTimer = 0;
+        this.airJumpsRemaining -= 1;
+        audioEngine.playJump(true);
+        this.spawnSparkleBurst(this.player.x, body.bottom, 0xf6d483, 10);
+      }
     }
 
-    // Variable jump height cut
-    if (!kbJumpHeld && !gameBridge.input.jumpHeld && body.velocity.y < -220) {
+    // Responsive variable jump height cut on tap-vs-hold
+    if (!kbJumpHeld && !gameBridge.input.jumpHeld && body.velocity.y < -230) {
       body.setVelocityY(body.velocity.y * 0.9);
     }
 
@@ -724,7 +966,7 @@ export class VillageScene extends Phaser.Scene {
       this.player.play('player_walk', true);
       this.stepTimer -= dt;
       if (this.stepTimer <= 0) {
-        this.stepTimer = 0.27;
+        this.stepTimer = 0.25;
         audioEngine.playStep();
       }
     } else {
@@ -733,10 +975,14 @@ export class VillageScene extends Phaser.Scene {
     }
   }
 
+  private getSleighX(): number {
+    const sleighProp = this.level.props.find((p) => p.kind === 'sleigh_parked');
+    return sleighProp?.x ?? this.level.worldWidth - 135;
+  }
+
   private getNearbyPrompt(): HudSnapshot['nearbyPrompt'] {
-    // Check parked sleigh launchpad at end of level
-    const sleighX = this.level.worldWidth - 190;
-    if (this.dsaSolved && Math.abs(this.player.x - sleighX) < 110) {
+    const sleighX = this.getSleighX();
+    if (this.dsaSolved && Math.abs(this.player.x - sleighX) < 120) {
       return {
         id: 'sleigh',
         label: this.level.isFinale ? 'Launch Grand Sleigh' : 'Board Sleigh · Complete Level',
@@ -745,7 +991,7 @@ export class VillageScene extends Phaser.Scene {
     }
 
     let closest: NpcEntity | null = null;
-    let closestDist = 96;
+    let closestDist = 100;
     for (const npc of this.npcEntities) {
       const dist = Math.abs(this.player.x - npc.sprite.x);
       if (dist < closestDist) {
@@ -762,7 +1008,7 @@ export class VillageScene extends Phaser.Scene {
           ? `Replay ${this.level.dsa.stationName}`
           : this.giftsCollected >= this.level.requiredGifts
             ? `Open ${this.level.dsa.stationName}`
-            : `Start ${this.level.dsa.stationName} (${this.giftsCollected}/${this.level.requiredGifts} gifts)`,
+            : `Start ${this.level.dsa.stationName} (${this.giftsCollected}/${this.level.requiredGifts})`,
         kind: 'station',
       };
     }
@@ -771,6 +1017,21 @@ export class VillageScene extends Phaser.Scene {
       label: `Talk to ${closest.def.name}`,
       kind: 'npc',
       greeting: closest.def.greeting,
+    };
+  }
+
+  private getGuideTarget(): HudSnapshot['guideTarget'] {
+    const stationNpc = this.npcEntities.find((n) => n.def.isStation);
+    const sleighX = this.getSleighX();
+    const targetX = this.dsaSolved ? sleighX : (stationNpc?.sprite.x ?? sleighX);
+    const cam = this.cameras.main;
+    const viewLeft = cam.worldView.x + 24;
+    const viewRight = cam.worldView.right - 24;
+    if (targetX >= viewLeft && targetX <= viewRight) return null;
+    return {
+      label: this.dsaSolved ? 'Sleigh' : 'DSA Station',
+      direction: targetX < viewLeft ? 'left' : 'right',
+      ready: this.dsaSolved || this.giftsCollected >= this.level.requiredGifts,
     };
   }
 
@@ -828,6 +1089,7 @@ export class VillageScene extends Phaser.Scene {
       nearbyPrompt: this.getNearbyPrompt(),
       toastText: this.toastText,
       playerState: this.playerState,
+      guideTarget: this.getGuideTarget(),
     });
   }
 }

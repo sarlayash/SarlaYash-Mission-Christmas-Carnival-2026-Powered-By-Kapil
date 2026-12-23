@@ -21,10 +21,10 @@ export const PhaserCanvas: React.FC<PhaserCanvasProps> = ({ levelId }) => {
       parent: containerRef.current,
       backgroundColor: '#071614',
       scale: {
-        mode: Phaser.Scale.ENVELOP,
-        autoCenter: Phaser.Scale.CENTER_BOTH,
-        width: 1280,
-        height: 720,
+        mode: Phaser.Scale.RESIZE,
+        autoCenter: Phaser.Scale.NO_CENTER,
+        width: window.innerWidth,
+        height: window.innerHeight,
       },
       physics: {
         default: 'arcade',
