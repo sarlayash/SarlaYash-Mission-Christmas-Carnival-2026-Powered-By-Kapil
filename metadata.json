@@ -1,0 +1,6 @@
+{
+  "name": "SarlaYash Mission Christmas Carnival 2026",
+  "description": "A Phaser 3 Christmas village adventure powered by Kapil featuring 15 unlockable levels, activity-driven DSA gameplay, save state, mobile controls, PWA support, and verified PNG badges and certificates.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
