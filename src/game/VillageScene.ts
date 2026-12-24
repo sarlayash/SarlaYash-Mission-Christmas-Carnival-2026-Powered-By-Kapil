@@ -57,6 +57,14 @@ export class VillageScene extends Phaser.Scene {
   private collectibles: CollectibleEntity[] = [];
   private npcEntities: NpcEntity[] = [];
   private flyingSleigh?: Phaser.GameObjects.Image;
+  private snowflakes: Array<{
+    dot: Phaser.GameObjects.Arc;
+    vx: number;
+    vy: number;
+    swayAmp: number;
+    swayFreq: number;
+    phase: number;
+  }> = [];
   private auroraGraphics?: Phaser.GameObjects.Graphics;
   private skyGfx?: Phaser.GameObjects.Graphics;
   private scrimGfx?: Phaser.GameObjects.Graphics;
@@ -189,17 +197,17 @@ export class VillageScene extends Phaser.Scene {
 
     gameBridge.registerSceneHooks({
       loadLevel: (levelId: number) => {
-        this.nativeHeld.clear();
-        this.nativeJustPressed.clear();
-        this.scene.restart({ levelId });
+        this.rebuildLevel(levelId);
       },
       markDsaSolved: () => {
         this.dsaSolved = true;
         this.cheerTimer = 1.6;
         this.showToast('Station cleared! Head to Santa’s Sleigh →');
-        this.spawnSparkleBurst(this.player.x, this.player.y - 24, 0xe6bf6a, 24);
+        if (this.player) {
+          this.spawnSparkleBurst(this.player.x, this.player.y - 24, 0xe6bf6a, 24);
+        }
         audioEngine.playSleighBells();
-        if (this.level.isFinale) {
+        if (this.level?.isFinale) {
           this.launchSleighFlyby();
         }
         this.emitHud(true);
@@ -214,7 +222,7 @@ export class VillageScene extends Phaser.Scene {
     this.buildLevel(getLevelById(levelId));
 
     const handleResize = () => {
-      if (!this.sys.isActive()) return;
+      if (!this.sys?.isActive()) return;
       this.applyViewportLayout();
     };
     this.scale.on('resize', handleResize);
@@ -226,14 +234,47 @@ export class VillageScene extends Phaser.Scene {
       if (this.onWindowBlur) window.removeEventListener('blur', this.onWindowBlur);
       this.nativeHeld.clear();
       this.nativeJustPressed.clear();
-      this.movingPlatforms = [];
-      this.collectibles = [];
-      this.npcEntities = [];
-      this.garlandBulbs = [];
-      this.platformColliders = [];
-      this.ferrisLights = [];
-      this.chimneyCoords = [];
+      this.clearLevelObjects();
     });
+  }
+
+  private clearLevelObjects(): void {
+    for (const c of this.platformColliders) {
+      c.destroy();
+    }
+    this.platformColliders = [];
+    this.groundGroup?.clear(true, true);
+    this.platformGroup?.clear(true, true);
+    this.tweens.killAll();
+    this.children.removeAll(true);
+    this.movingPlatforms = [];
+    this.collectibles = [];
+    this.npcEntities = [];
+    this.garlandBulbs = [];
+    this.ferrisLights = [];
+    this.chimneyCoords = [];
+    this.snowflakes = [];
+    this.flyingSleigh = undefined;
+    this.speechBubble = undefined;
+    this.auroraGraphics = undefined;
+    this.skyGfx = undefined;
+    this.scrimGfx = undefined;
+    this.storybookBg = undefined;
+    this.moonContainer = undefined;
+  }
+
+  private rebuildLevel(levelId: number): void {
+    if (!this.sys?.isActive()) return;
+    this.nativeHeld.clear();
+    this.nativeJustPressed.clear();
+    gameBridge.resetInput();
+    this.cameras.main.stopFollow();
+    this.clearLevelObjects();
+    if (this.input.keyboard) {
+      this.input.keyboard.enabled = true;
+      this.input.keyboard.resetKeys();
+    }
+    this.buildLevel(getLevelById(levelId));
   }
 
   private applyViewportLayout(): void {
@@ -444,14 +485,12 @@ export class VillageScene extends Phaser.Scene {
       tile.refreshBody();
     }
 
-    // 3. Ambient flying sleigh gliding across the starlight sky
-    if (level.hasFlyingSleigh) {
-      this.flyingSleigh = this.add
-        .image(-180, 125, 'flying_sleigh')
-        .setDepth(-2)
-        .setScale(1.08)
-        .setAlpha(0.95);
-    }
+    // 3. Ambient flying sleigh gliding across the starlight sky on every level
+    this.flyingSleigh = this.add
+      .image(140 + (level.id * 90) % 400, 125, 'flying_sleigh')
+      .setDepth(-2)
+      .setScale(1.08)
+      .setAlpha(0.95);
 
     // 4. Overhead warm carnival string lights
     this.buildGarlandLights(level.worldWidth);
@@ -652,8 +691,8 @@ export class VillageScene extends Phaser.Scene {
     pBody.setMaxVelocityY(820);
     this.player.play('player_idle');
 
-    // Colliders
-    this.physics.add.collider(this.player, this.groundGroup);
+    // Colliders (all tracked cleanly so rebuildLevel destroys them with zero leaks)
+    this.platformColliders.push(this.physics.add.collider(this.player, this.groundGroup));
     this.platformColliders.push(
       this.physics.add.collider(
         this.player,
@@ -675,20 +714,27 @@ export class VillageScene extends Phaser.Scene {
       );
     }
 
-    // Gentle snow particle system
-    this.add
-      .particles(0, -20, 'particle_snow', {
-        x: { min: 0, max: level.worldWidth },
-        y: { min: -30, max: 0 },
-        speedY: { min: 34, max: 74 },
-        speedX: { min: -28, max: 20 },
-        scale: { min: 0.22, max: 0.72 },
-        alpha: { min: 0.28, max: 0.85 },
-        lifespan: 12000,
-        frequency: 115,
-        quantity: 2,
-      })
-      .setDepth(10);
+    // Pre-warmed live snowfall across the full viewport (guaranteed visible from frame 0 on ALL 15 levels!)
+    const sw = Math.max(1280, this.scale.width);
+    const sh = Math.max(720, this.scale.height);
+    const flakeCount = sw < 640 ? 68 : 105;
+    for (let i = 0; i < flakeCount; i++) {
+      const big = i % 6 === 0;
+      const r = big ? 3.2 : i % 3 === 0 ? 2.2 : 1.5;
+      const alpha = big ? 0.9 : i % 3 === 0 ? 0.68 : 0.46;
+      const dot = this.add
+        .circle(-260 + Math.random() * (sw + 520), -180 + Math.random() * (sh + 360), r, 0xfaf6ee, alpha)
+        .setScrollFactor(0)
+        .setDepth(11);
+      this.snowflakes.push({
+        dot,
+        vx: (Math.random() - 0.35) * (big ? 24 : 14),
+        vy: big ? 62 + Math.random() * 28 : 30 + Math.random() * 26,
+        swayAmp: big ? 28 : 16,
+        swayFreq: 0.001 + Math.random() * 0.0016,
+        phase: Math.random() * Math.PI * 2,
+      });
+    }
 
     // Apply responsive zoom/bounds first, then start camera smoothly centered on player
     this.applyViewportLayout();
@@ -891,6 +937,27 @@ export class VillageScene extends Phaser.Scene {
           ease: 'Sine.easeOut',
           onComplete: () => puff.destroy(),
         });
+      }
+    }
+
+    // Live pre-warmed snowfall wrapping cleanly across full viewport on every level (handles zoom < 1 cleanly)
+    if (this.snowflakes.length > 0) {
+      const sw = Math.max(320, this.scale.width);
+      const sh = Math.max(320, this.scale.height);
+      const minX = -260;
+      const maxX = sw + 260;
+      const minY = -180;
+      const maxY = sh + 180;
+      for (let i = 0; i < this.snowflakes.length; i++) {
+        const fl = this.snowflakes[i];
+        fl.dot.x += (fl.vx + Math.sin(time * fl.swayFreq + fl.phase) * fl.swayAmp) * dt;
+        fl.dot.y += fl.vy * dt;
+        if (fl.dot.y > maxY) {
+          fl.dot.y = minY;
+          fl.dot.x = minX + Math.random() * (maxX - minX);
+        }
+        if (fl.dot.x > maxX) fl.dot.x = minX;
+        if (fl.dot.x < minX) fl.dot.x = maxX;
       }
     }
 

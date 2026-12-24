@@ -10,7 +10,7 @@ function makeCanvas(w: number, h: number): [HTMLCanvasElement, CanvasRenderingCo
 
 function registerCanvas(scene: Phaser.Scene, key: string, canvas: HTMLCanvasElement): void {
   if (scene.textures.exists(key)) {
-    scene.textures.remove(key);
+    return;
   }
   scene.textures.addCanvas(key, canvas);
 }
@@ -23,7 +23,7 @@ function registerSpritesheet(
   frameHeight: number
 ): void {
   if (scene.textures.exists(key)) {
-    scene.textures.remove(key);
+    return;
   }
   const source = scene.textures.addCanvas(key, canvas);
   if (!source) return;
@@ -50,6 +50,16 @@ function drawRoundedRect(
  * directly into Phaser's TextureManager so everything renders fast and reliably offline.
  */
 export function generateGameTextures(scene: Phaser.Scene): void {
+  // Never destroy/recreate procedural textures — Phaser animations and active particles hold frame references!
+  if (
+    scene.textures.exists('player') &&
+    scene.textures.exists('particle_snow') &&
+    scene.textures.exists('moon_crescent') &&
+    scene.textures.exists('tile_ground') &&
+    scene.textures.exists('prop_sleigh_parked')
+  ) {
+    return;
+  }
   generatePlayerSheet(scene);
   generateSantaTexture(scene);
   generateElfTexture(scene);
