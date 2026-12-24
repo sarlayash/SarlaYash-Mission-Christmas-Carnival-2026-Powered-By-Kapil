@@ -92,3 +92,31 @@ canvas {
     transition-duration: 0.01ms !important;
   }
 }
+
+@media print {
+  html,
+  body,
+  #root {
+    background: #ffffff !important;
+    overflow: visible !important;
+    height: auto !important;
+  }
+  body * {
+    visibility: hidden !important;
+  }
+  .printable-certificate,
+  .printable-certificate * {
+    visibility: visible !important;
+  }
+  .printable-certificate {
+    position: fixed !important;
+    inset: 0 !important;
+    width: 100vw !important;
+    height: auto !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    border: none !important;
+    box-shadow: none !important;
+    background: #ffffff !important;
+  }
+}

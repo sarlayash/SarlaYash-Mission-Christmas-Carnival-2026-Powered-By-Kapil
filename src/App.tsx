@@ -726,9 +726,9 @@ export default function App() {
             <button
               type="button"
               onClick={toggleTouchControls}
-              aria-label="Toggle touch controls"
-              title="Toggle Mobile Controls"
-              className={`hidden rounded-md p-2 hover:bg-white/10 md:inline-flex ${
+              aria-label="Toggle on-screen play buttons"
+              title="Toggle On-Screen Play Buttons"
+              className={`inline-flex cursor-pointer rounded-md p-2 hover:bg-white/10 ${
                 save.showTouchControls ? 'text-[#E6BF6A]' : 'text-[#FAF6EE]/70'
               }`}
             >
@@ -851,8 +851,8 @@ export default function App() {
               <span>{triviaAnswered ? 'Fun Fact' : 'Level Q&A'}</span>
             </button>
           </div>
-          <p className="text-[10px] font-medium text-[#FAF6EE]/68 drop-shadow">
-            ← → Move · Space ×2 Double Jump · ↓ Drop · E Talk
+          <p className="text-[10px] font-medium text-[#FAF6EE]/72 drop-shadow">
+            Use on-screen buttons or ← → Move · Space ×2 Jump · ↓ Drop · E Talk
           </p>
         </div>
       )}

@@ -1,5 +1,5 @@
 import React from 'react';
-import { ArrowLeft, ArrowRight, ArrowUp, Hand } from 'lucide-react';
+import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, Hand } from 'lucide-react';
 import { gameBridge } from '../game/PhaserGameBridge';
 import { audioEngine } from '../game/audio';
 
@@ -8,6 +8,11 @@ interface MobileControlsProps {
   canInteract: boolean;
 }
 
+/**
+ * On-screen Play Controls for BOTH desktop mouse users and mobile/tablet touch players.
+ * Covers every action (Move Left, Move Right, Drop Down, Interact/Talk/Open, Double Jump)
+ * so no laptop or mobile keyboard is ever required.
+ */
 export const MobileControls: React.FC<MobileControlsProps> = ({ visible, canInteract }) => {
   if (!visible) return null;
 
@@ -36,14 +41,15 @@ export const MobileControls: React.FC<MobileControlsProps> = ({ visible, canInte
 
   return (
     <div
-      className="pointer-events-none fixed inset-x-0 bottom-0 z-20 flex items-end justify-between px-4 pb-[max(1rem,var(--sab))] sm:px-6"
-      aria-label="Touch game controls"
+      className="pointer-events-none fixed inset-x-0 bottom-0 z-20 flex items-end justify-between px-3 pb-[max(0.85rem,var(--sab))] sm:px-6 sm:pb-5"
+      aria-label="On-screen play controls"
     >
-      {/* Left / Right Movement Pad */}
-      <div className="pointer-events-auto flex items-center gap-3">
+      {/* Left / Right / Drop Movement Pad */}
+      <div className="pointer-events-auto flex items-center gap-2 sm:gap-2.5">
         <button
           type="button"
           aria-label="Move left"
+          title="Move Left"
           onPointerDown={(e) => {
             capture(e);
             audioEngine.unlock();
@@ -58,14 +64,18 @@ export const MobileControls: React.FC<MobileControlsProps> = ({ visible, canInte
             gameBridge.setLeft(false);
           }}
           onLostPointerCapture={() => gameBridge.setLeft(false)}
-          className="touch-control-btn cursor-pointer flex h-14 w-14 items-center justify-center rounded-full border border-white/25 bg-[#091B18]/78 text-[#FAF6EE] backdrop-blur-sm active:scale-95 active:bg-[#17493D]"
+          className="touch-control-btn cursor-pointer flex h-13 w-13 sm:h-14 sm:w-14 flex-col items-center justify-center rounded-full border border-white/25 bg-[#091B18]/82 text-[#FAF6EE] shadow-lg backdrop-blur-sm transition-transform hover:border-[#E6BF6A] hover:bg-[#133A34] active:scale-95 active:bg-[#17493D]"
         >
-          <ArrowLeft className="h-6 w-6" />
+          <ArrowLeft className="h-5 w-5 sm:h-6 sm:w-6" />
+          <span className="hidden text-[8px] font-semibold uppercase tracking-wide text-[#F4F7FA]/75 sm:block">
+            Left
+          </span>
         </button>
 
         <button
           type="button"
           aria-label="Move right"
+          title="Move Right"
           onPointerDown={(e) => {
             capture(e);
             audioEngine.unlock();
@@ -80,39 +90,59 @@ export const MobileControls: React.FC<MobileControlsProps> = ({ visible, canInte
             gameBridge.setRight(false);
           }}
           onLostPointerCapture={() => gameBridge.setRight(false)}
-          className="touch-control-btn cursor-pointer flex h-14 w-14 items-center justify-center rounded-full border border-white/25 bg-[#091B18]/78 text-[#FAF6EE] backdrop-blur-sm active:scale-95 active:bg-[#17493D]"
+          className="touch-control-btn cursor-pointer flex h-13 w-13 sm:h-14 sm:w-14 flex-col items-center justify-center rounded-full border border-white/25 bg-[#091B18]/82 text-[#FAF6EE] shadow-lg backdrop-blur-sm transition-transform hover:border-[#E6BF6A] hover:bg-[#133A34] active:scale-95 active:bg-[#17493D]"
         >
-          <ArrowRight className="h-6 w-6" />
+          <ArrowRight className="h-5 w-5 sm:h-6 sm:w-6" />
+          <span className="hidden text-[8px] font-semibold uppercase tracking-wide text-[#F4F7FA]/75 sm:block">
+            Right
+          </span>
+        </button>
+
+        <button
+          type="button"
+          aria-label="Drop through platform"
+          title="Drop Down"
+          onPointerDown={(e) => {
+            capture(e);
+            audioEngine.unlock();
+            gameBridge.triggerDrop();
+          }}
+          className="touch-control-btn cursor-pointer flex h-11 w-11 sm:h-12 sm:w-12 flex-col items-center justify-center rounded-full border border-white/20 bg-[#091B18]/78 text-[#FAF6EE]/85 shadow-md backdrop-blur-sm transition-transform hover:border-[#E6BF6A] hover:bg-[#133A34] active:scale-95"
+        >
+          <ArrowDown className="h-4 w-4 sm:h-5 sm:w-5" />
+          <span className="hidden text-[7px] font-semibold uppercase tracking-wide text-[#F4F7FA]/70 sm:block">
+            Drop
+          </span>
         </button>
       </div>
 
-      {/* Interact & Jump Actions */}
-      <div className="pointer-events-auto flex items-center gap-3">
+      {/* Interact & Double-Jump Action Pad */}
+      <div className="pointer-events-auto flex items-center gap-2.5 sm:gap-3">
         <button
           type="button"
-          aria-label="Interact"
+          aria-label="Talk or open station"
+          title="Talk / Open Station"
           onPointerDown={(e) => {
             capture(e);
             audioEngine.unlock();
             gameBridge.triggerInteract();
           }}
-          onClick={(e) => {
-            e.currentTarget.blur();
-            audioEngine.unlock();
-            gameBridge.triggerInteract();
-          }}
-          className={`touch-control-btn cursor-pointer flex h-14 w-14 items-center justify-center rounded-full border backdrop-blur-sm active:scale-95 ${
+          className={`touch-control-btn cursor-pointer flex h-13 w-13 sm:h-14 sm:w-14 flex-col items-center justify-center rounded-full border shadow-lg backdrop-blur-sm transition-transform active:scale-95 ${
             canInteract
-              ? 'border-[#E6BF6A] bg-[#D4A853] text-[#091B18]'
-              : 'border-white/20 bg-[#091B18]/68 text-[#FAF6EE]/75'
+              ? 'border-[#E6BF6A] bg-[#D4A853] text-[#091B18] hover:bg-[#E6BF6A]'
+              : 'border-white/20 bg-[#091B18]/78 text-[#FAF6EE]/80 hover:border-[#E6BF6A] hover:bg-[#133A34]'
           }`}
         >
-          <Hand className="h-6 w-6" />
+          <Hand className="h-5 w-5" />
+          <span className="text-[8px] font-bold uppercase tracking-wide leading-none mt-0.5">
+            {canInteract ? 'Act' : 'Talk'}
+          </span>
         </button>
 
         <button
           type="button"
           aria-label="Jump (tap twice for double jump)"
+          title="Jump (tap twice for Double Jump)"
           onPointerDown={(e) => {
             capture(e);
             audioEngine.unlock();
@@ -127,10 +157,12 @@ export const MobileControls: React.FC<MobileControlsProps> = ({ visible, canInte
             gameBridge.setJump(false);
           }}
           onLostPointerCapture={() => gameBridge.setJump(false)}
-          className="touch-control-btn cursor-pointer flex h-16 w-16 flex-col items-center justify-center rounded-full border border-[#F6D483]/60 bg-[#B91C1C]/90 text-[#FAF6EE] backdrop-blur-sm active:scale-95 active:bg-[#991B1B]"
+          className="touch-control-btn cursor-pointer flex h-15 w-15 sm:h-16 sm:w-16 flex-col items-center justify-center rounded-full border border-[#F6D483]/70 bg-[#B91C1C]/92 text-[#FAF6EE] shadow-lg backdrop-blur-sm transition-transform hover:bg-[#DC2626] active:scale-95 active:bg-[#991B1B]"
         >
           <ArrowUp className="h-6 w-6" />
-          <span className="font-mono-num text-[9px] font-bold leading-none text-[#F6D483]">×2</span>
+          <span className="font-mono-num text-[9px] font-bold leading-none text-[#F6D483]">
+            JUMP ×2
+          </span>
         </button>
       </div>
     </div>

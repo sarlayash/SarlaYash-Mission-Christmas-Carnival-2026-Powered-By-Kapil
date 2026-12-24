@@ -5,6 +5,7 @@ export interface TouchInputState {
   right: boolean;
   jumpPressed: boolean;
   jumpHeld: boolean;
+  dropPressed: boolean;
   interactPressed: boolean;
 }
 
@@ -23,6 +24,7 @@ class GameBridge {
     right: false,
     jumpPressed: false,
     jumpHeld: false,
+    dropPressed: false,
     interactPressed: false,
   };
 
@@ -83,6 +85,10 @@ class GameBridge {
     this.input.interactPressed = true;
   }
 
+  public triggerDrop(): void {
+    this.input.dropPressed = true;
+  }
+
   public setLeft(down: boolean): void {
     this.input.left = down;
   }
@@ -103,6 +109,7 @@ class GameBridge {
     this.input.right = false;
     this.input.jumpPressed = false;
     this.input.jumpHeld = false;
+    this.input.dropPressed = false;
     this.input.interactPressed = false;
   }
 }

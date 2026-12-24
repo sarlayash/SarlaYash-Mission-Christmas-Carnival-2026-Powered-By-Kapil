@@ -1083,11 +1083,13 @@ export class VillageScene extends Phaser.Scene {
       this.nativeJustPressed.has('ArrowDown') ||
       this.nativeJustPressed.has('KeyS')
     );
+    const dropJust = Boolean(kbDownJust || gameBridge.input.dropPressed);
+    gameBridge.input.dropPressed = false;
     const moveLeft = Boolean(kbLeft || gameBridge.input.left);
     const moveRight = Boolean(kbRight || gameBridge.input.right);
 
     // Smoothly drop down through elevated one-way platforms
-    if (kbDownJust && onGround && body.bottom < this.groundY - 8) {
+    if (dropJust && onGround && body.bottom < this.groundY - 8) {
       this.dropThroughTimer = 0.22;
       body.setVelocityY(140);
     }

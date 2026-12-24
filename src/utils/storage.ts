@@ -24,10 +24,6 @@ export function getAvailableWheelSpins(save: SaveState): number {
 }
 
 export function createDefaultSaveState(uid?: string, email?: string, displayName?: string): SaveState {
-  const isTouch =
-    typeof window !== 'undefined' &&
-    Boolean(window.matchMedia?.('(pointer: coarse)').matches) &&
-    !window.matchMedia?.('(hover: hover) and (pointer: fine)').matches;
   return {
     version: 1,
     playerName: normalizePlayerName(displayName ?? 'Carnival Explorer'),
@@ -39,7 +35,7 @@ export function createDefaultSaveState(uid?: string, email?: string, displayName
     earnedBadgeIds: [],
     soundEnabled: true,
     musicEnabled: true,
-    showTouchControls: Boolean(isTouch),
+    showTouchControls: true,
     certificateIssuedAt: null,
     certificateCode: null,
     lastPlayedLevel: 1,
@@ -102,6 +98,83 @@ export function loadSaveState(uid?: string, email?: string, displayName?: string
   }
 }
 
+export function mergeSaveStates(local: SaveState, cloud: SaveState, uid: string, email?: string): SaveState {
+  const mergedCompleted: SaveState['completedLevels'] = { ...cloud.completedLevels };
+  for (const [keyStr, locRec] of Object.entries(local.completedLevels)) {
+    const k = Number(keyStr);
+    const cldRec = mergedCompleted[k];
+    if (!cldRec) {
+      mergedCompleted[k] = locRec;
+    } else {
+      mergedCompleted[k] = {
+        levelId: k,
+        completed: cldRec.completed || locRec.completed,
+        stars: Math.max(cldRec.stars ?? 0, locRec.stars ?? 0),
+        bestScore: Math.max(cldRec.bestScore ?? 0, locRec.bestScore ?? 0),
+        bestTimeSec:
+          cldRec.bestTimeSec && locRec.bestTimeSec
+            ? Math.min(cldRec.bestTimeSec, locRec.bestTimeSec)
+            : cldRec.bestTimeSec || locRec.bestTimeSec || 0,
+        dsaSolved: cldRec.dsaSolved || locRec.dsaSolved,
+        giftsCollected: Math.max(cldRec.giftsCollected ?? 0, locRec.giftsCollected ?? 0),
+      };
+    }
+  }
+  const completedTriviaLevels = Array.from(
+    new Set([...(cloud.completedTriviaLevels ?? []), ...(local.completedTriviaLevels ?? [])])
+  ).sort((a, b) => a - b);
+  const bonusPrizes = Array.from(
+    new Set([...(local.bonusPrizes ?? []), ...(cloud.bonusPrizes ?? [])])
+  ).slice(0, 12);
+  const bonusWheelSpinsUsed = Math.max(local.bonusWheelSpinsUsed ?? 0, cloud.bonusWheelSpinsUsed ?? 0);
+  const bonusWheelPoints = Math.max(local.bonusWheelPoints ?? 0, cloud.bonusWheelPoints ?? 0);
+  const totalGifts = Object.values(mergedCompleted).reduce((sum, l) => sum + (l.giftsCollected || 0), 0);
+  const totalGreetings = Math.max(local.totalGreetings ?? 0, cloud.totalGreetings ?? 0);
+  const levelScore = Object.values(mergedCompleted).reduce((sum, l) => sum + (l.bestScore || 0), 0);
+  const totalScore = Math.max(
+    local.totalScore ?? 0,
+    cloud.totalScore ?? 0,
+    levelScore + completedTriviaLevels.length * 150 + bonusWheelPoints
+  );
+  const completedCount = Object.values(mergedCompleted).filter((l) => l.completed).length;
+  const unlockedLevel = Math.min(
+    15,
+    Math.max(1, local.unlockedLevel || 1, cloud.unlockedLevel || 1, Math.min(15, completedCount + 1))
+  );
+  const playerName = normalizePlayerName(
+    local.playerName && local.playerName !== 'Carnival Explorer' ? local.playerName : cloud.playerName
+  );
+  const earnedBadgeIds = computeEarnedBadgeIds(completedCount);
+  const certificateIssuedAt = local.certificateIssuedAt ?? cloud.certificateIssuedAt ?? (completedCount > 0 ? new Date().toISOString() : null);
+  const certificateCode =
+    completedCount > 0
+      ? generateCertificateCode(playerName, completedCount, totalScore)
+      : local.certificateCode ?? cloud.certificateCode;
+
+  return {
+    ...local,
+    playerName,
+    googleUid: uid,
+    googleEmail: email ?? local.googleEmail ?? cloud.googleEmail,
+    unlockedLevel,
+    totalScore,
+    totalGifts,
+    totalGreetings,
+    completedLevels: mergedCompleted,
+    earnedBadgeIds,
+    completedTriviaLevels,
+    bonusWheelSpinsUsed,
+    bonusWheelPoints,
+    bonusPrizes,
+    certificateIssuedAt,
+    certificateCode,
+    lastPlayedLevel: Math.min(unlockedLevel, Math.max(1, local.lastPlayedLevel || cloud.lastPlayedLevel || 1)),
+    soundEnabled: local.soundEnabled,
+    musicEnabled: local.musicEnabled,
+    showTouchControls: local.showTouchControls,
+  };
+}
+
 export async function loadCloudSave(
   uid: string,
   email?: string,
@@ -117,15 +190,9 @@ export async function loadCloudSave(
       return local;
     }
     const cloud = normalizeLoadedSave(snap.data() as Partial<SaveState>, local);
-    // Prefer whichever has more completed levels or higher score
-    const localDone = Object.values(local.completedLevels).filter((l) => l.completed).length;
-    const cloudDone = Object.values(cloud.completedLevels).filter((l) => l.completed).length;
-    const chosen =
-      cloudDone > localDone || (cloudDone === localDone && cloud.totalScore >= local.totalScore)
-        ? { ...cloud, googleUid: uid, googleEmail: email ?? cloud.googleEmail }
-        : { ...local, googleUid: uid, googleEmail: email ?? local.googleEmail };
-    persistSaveState(chosen, uid, false);
-    return chosen;
+    const merged = mergeSaveStates(local, cloud, uid, email);
+    persistSaveState(merged, uid, false);
+    return merged;
   } catch {
     // Firestore unavailable or rules not yet configured — fall back cleanly to local per-user save
     return local;

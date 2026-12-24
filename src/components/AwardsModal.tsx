@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Award, CheckCircle2, Download, ShieldCheck, X } from 'lucide-react';
+import { Award, CheckCircle2, Download, Printer, ShieldCheck, X } from 'lucide-react';
 import {
   BADGE_DEFINITIONS,
   generateBadgeVerificationCode,
@@ -113,34 +113,47 @@ export const AwardsModal: React.FC<AwardsModalProps> = ({ save, onUpdateName, on
                     className="mt-1.5 w-full rounded-md border border-white/15 bg-[#071614] px-3.5 py-2 text-sm text-[#FAF6EE] focus:border-[#E6BF6A] focus:outline-none"
                   />
                 </label>
-                <button
-                  type="button"
-                  onClick={() => {
-                    const cleanName = normalizePlayerName(draftName);
-                    handleSaveName();
-                    const freshUrl = renderCertificatePng({ ...save, playerName: cleanName });
-                    triggerPngDownload(
-                      freshUrl,
-                      `SarlaYash-Certificate-2026-${cleanName.replace(/\s+/g, '_')}.png`
-                    );
-                  }}
-                  className="inline-flex items-center justify-center gap-2 whitespace-nowrap shrink-0 rounded-md bg-[#D4A853] px-5 py-2.5 text-sm font-semibold text-[#091B18] transition-colors hover:bg-[#E6BF6A]"
-                >
-                  <Download className="h-4 w-4" />
-                  Download PNG Certificate
-                </button>
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const cleanName = normalizePlayerName(draftName);
+                      handleSaveName();
+                      const freshUrl = renderCertificatePng({ ...save, playerName: cleanName });
+                      triggerPngDownload(
+                        freshUrl,
+                        `SarlaYash-Certificate-2026-${cleanName.replace(/\s+/g, '_')}.png`
+                      );
+                    }}
+                    className="inline-flex items-center justify-center gap-2 whitespace-nowrap shrink-0 rounded-md bg-[#D4A853] px-4 py-2.5 text-sm font-semibold text-[#091B18] transition-colors hover:bg-[#E6BF6A]"
+                  >
+                    <Download className="h-4 w-4" />
+                    Download PNG
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      handleSaveName();
+                      window.setTimeout(() => window.print(), 80);
+                    }}
+                    className="inline-flex items-center justify-center gap-2 whitespace-nowrap shrink-0 rounded-md border border-[#E6BF6A]/55 bg-[#7F1D1D] px-4 py-2.5 text-sm font-semibold text-[#FAF6EE] transition-colors hover:bg-[#991B1B]"
+                  >
+                    <Printer className="h-4 w-4 text-[#F6D483]" />
+                    Print
+                  </button>
+                </div>
               </div>
 
-              <div className="overflow-hidden rounded-lg border border-white/15 bg-[#FAF6EE]">
+              <div className="printable-certificate overflow-hidden rounded-lg border border-[#E6BF6A]/45 bg-[#FAF6EE] shadow-xl">
                 <img
                   src={certPreviewUrl}
-                  alt="Verified SarlaYash Mission Christmas Carnival 2026 Certificate"
+                  alt="Verified SarlaYash Mission Christmas Carnival 2026 Certificate with Red Ribbons and Printed QR Code"
                   className="h-auto w-full object-contain"
                 />
               </div>
 
-              <p className="font-mono-num text-xs text-[#F4F7FA]/65">
-                Verification ID: <span className="text-[#E6BF6A]">{certCode}</span> · Generated locally at 1600×1130 PNG
+              <p className="font-mono-num text-xs text-[#F4F7FA]/75">
+                Verification ID: <span className="text-[#E6BF6A]">{certCode}</span> · Christmas Gift Edition with Red Silk Ribbons & Printed Scannable QR · 1600×1130 PNG
               </p>
             </div>
           )}
@@ -161,15 +174,15 @@ export const AwardsModal: React.FC<AwardsModalProps> = ({ save, onUpdateName, on
                     <div>
                       <img
                         src={badgeUrl}
-                        alt={`${badge.title} PNG badge`}
-                        className={`mx-auto h-40 w-40 rounded-lg border border-white/10 object-contain ${
+                        alt={`${badge.title} PNG gift badge with printed QR`}
+                        className={`mx-auto h-48 w-48 rounded-lg border border-[#E6BF6A]/35 object-contain ${
                           earned ? '' : 'grayscale'
                         }`}
                       />
                       <h3 className="mt-3 font-display text-base font-semibold text-[#FAF6EE]">{badge.title}</h3>
                       <p className="mt-0.5 text-xs text-[#F4F7FA]/65">{badge.subtitle}</p>
                       <p className="mt-1.5 font-mono-num text-[11px] text-[#E6BF6A]/90">
-                        {earned ? `ID: ${code}` : `Requires ${badge.requiredLevels} level(s)`}
+                        {earned ? `QR ID: ${code}` : `Requires ${badge.requiredLevels} level(s)`}
                       </p>
                     </div>
                     <button
