@@ -68,6 +68,21 @@ canvas {
   }
 }
 
+@keyframes homeSlowZoom {
+  0%,
+  100% {
+    transform: scale(1) translate3d(0, 0, 0);
+  }
+  50% {
+    transform: scale(1.045) translate3d(-0.8%, -0.5%, 0);
+  }
+}
+
+.animate-home-zoom {
+  animation: homeSlowZoom 28s ease-in-out infinite;
+  will-change: transform;
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,

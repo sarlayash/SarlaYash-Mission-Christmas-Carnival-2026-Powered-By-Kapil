@@ -22,6 +22,7 @@ import {
 import { AwardsModal } from './components/AwardsModal';
 import { BonusWheelModal } from './components/BonusWheelModal';
 import { DsaActivityModal } from './components/DsaActivityModal';
+import { HomeSkyAnimation } from './components/HomeSkyAnimation';
 import { IntroVideoModal } from './components/IntroVideoModal';
 import { LevelQuizModal } from './components/LevelQuizModal';
 import { LevelSelectModal } from './components/LevelSelectModal';
@@ -396,9 +397,11 @@ export default function App() {
             src={`${import.meta.env.BASE_URL}src/assets/images/carnival_village_bg_1798042483524.jpg`}
             alt="SarlaYash Mission Christmas Carnival 2026 snowy village"
             referrerPolicy="no-referrer"
-            className="pointer-events-none fixed inset-0 h-full w-full object-cover"
+            className="animate-home-zoom pointer-events-none fixed inset-0 h-full w-full object-cover"
           />
-          <div className="pointer-events-none fixed inset-0 bg-gradient-to-t from-[#071614]/95 via-[#071614]/55 to-[#071614]/45" />
+          <div className="pointer-events-none fixed inset-0 bg-gradient-to-t from-[#071614]/92 via-[#071614]/45 to-[#071614]/38" />
+          {/* Live snowfall, aurora shimmer, twinkling stars & flying Santa reindeer sleigh */}
+          <HomeSkyAnimation />
 
           {/* Top Bar */}
           <header className="relative z-10 flex items-center justify-between gap-4 px-5 py-4 sm:px-10 sm:py-5">
